@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEON HACKER v2.0.77</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+    <!-- Анимированный фон -->
+    <div class="cyber-bg">
+        <div class="grid-lines"></div>
+        <div class="scanline"></div>
+        <div class="glitch-overlay"></div>
+        <div class="hacking-text"></div>
+    </div>
+
+    <!-- Главный интерфейс -->
+    <div class="cyber-container">
+        <!-- Хедер в стиле хакерского терминала -->
+        <header class="cyber-header">
+            <div class="system-info">
+                <div class="terminal-line">
+                    <span class="prompt">root@neon-hacker:~$</span>
+                    <span class="command blink">./system_status.sh</span>
+                </div>
+                <div class="status-display">
+                    <div class="status-item">
+                        <i class="fas fa-bolt"></i>
+                        <span>POWER:</span>
+                        <span class="value" id="balance">0</span>
+                        <span class="unit">CRYPTO</span>
+                    </div>
+                    <div class="status-item">
+                        <i class="fas fa-crosshairs"></i>
+                        <span>TARGETS:</span>
+                        <span class="value" id="total-clicks">0</span>
+                    </div>
+                    <div class="status-item">
+                        <i class="fas fa-server"></i>
+                        <span>AUTO-HACK:</span>
+                        <span class="value" id="per-second">0</span>
+                        <span class="unit">/sec</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="user-info">
+                <div class="avatar">
+                    <div class="avatar-img" id="avatar"></div>
+                    <div class="online-indicator"></div>
+                </div>
+                <div class="user-data">
+                    <h1 id="username" class="glitch" data-text="ANONYMOUS">ANONYMOUS</h1>
+                    <div class="user-stats">
+                        <span>SECURITY LEVEL: <span class="level" id="security-level">0</span></span>
+                        <div class="xp-bar">
+                            <div class="xp-fill" id="xp-fill"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Основная область хакинга -->
+        <main class="cyber-main">
+            <!-- Центральный хак-интерфейс -->
+            <div class="hack-interface">
+                <div class="firewall-visual">
+                    <div class="firewall-layer layer-1"></div>
+                    <div class="firewall-layer layer-2"></div>
+                    <div class="firewall-layer layer-3"></div>
+                </div>
+                
+                <button id="hack-button" class="cyber-btn hack-btn">
+                    <div class="btn-inner">
+                        <div class="pulse-ring"></div>
+                        <div class="hack-icon">
+                            <i class="fas fa-terminal"></i>
+                        </div>
+                        <div class="btn-text">
+                            <span class="main-text">INITIATE HACK</span>
+                            <span class="sub-text">+<span id="click-power">10</span> CRYPTO</span>
+                        </div>
+                    </div>
+                    <div class="btn-glow"></div>
+                </button>
+                
+                <div class="hack-effects">
+                    <div class="data-stream"></div>
+                    <div class="particles"></div>
+                </div>
+            </div>
+
+            <!-- Улучшения в стиле модов -->
+            <section class="cyber-upgrades">
+                <h2 class="section-title">
+                    <i class="fas fa-microchip"></i>
+                    <span>HACK MODS</span>
+                    <div class="title-line"></div>
+                </h2>
+                
+                <div class="mods-grid">
+                    <!-- Мод 1: Усиление хака -->
+                    <div class="mod-card" data-upgrade="click">
+                        <div class="mod-icon">
+                            <i class="fas fa-bolt"></i>
+                            <div class="mod-badge">v1.0</div>
+                        </div>
+                        <div class="mod-info">
+                            <h3>OVERCLOCK DRIVER</h3>
+                            <p class="mod-desc">Increase hack power by +10 CRYPTO</p>
+                            <div class="mod-stats">
+                                <span>EFFICIENCY: <span class="stat-value">+100%</span></span>
+                                <span>TIER: <span class="stat-value tier-1">BASIC</span></span>
+                            </div>
+                        </div>
+                        <button class="mod-install" data-upgrade="click">
+                            <span class="install-text">INSTALL</span>
+                            <span class="mod-cost"><i class="fas fa-coins"></i> <span class="price">100</span></span>
+                        </button>
+                        <div class="mod-level">Lv.<span class="level">0</span></div>
+                    </div>
+
+                    <!-- Мод 2: Автохак -->
+                    <div class="mod-card" data-upgrade="auto">
+                        <div class="mod-icon">
+                            <i class="fas fa-robot"></i>
+                            <div class="mod-badge">v2.0</div>
+                        </div>
+                        <div class="mod-info">
+                            <h3>BOTNET CONTROLLER</h3>
+                            <p class="mod-desc">Automated hacking +5 CRYPTO/sec</p>
+                            <div class="mod-stats">
+                                <span>NETWORK: <span class="stat-value">50 NODES</span></span>
+                                <span>TIER: <span class="stat-value tier-2">ADVANCED</span></span>
+                            </div>
+                        </div>
+                        <button class="mod-install" data-upgrade="auto">
+                            <span class="install-text">DEPLOY</span>
+                            <span class="mod-cost"><i class="fas fa-coins"></i> <span class="price">500</span></span>
+                        </button>
+                        <div class="mod-level">Lv.<span class="level">0</span></div>
+                    </div>
+
+                    <!-- Мод 3: Взломщик -->
+                    <div class="mod-card" data-upgrade="turbo">
+                        <div class="mod-icon">
+                            <i class="fas fa-skull"></i>
+                            <div class="mod-badge">v3.0</div>
+                        </div>
+                        <div class="mod-info">
+                            <h3>QUANTUM BREACH</h3>
+                            <p class="mod-desc">Double all hack rewards for 60s</p>
+                            <div class="mod-stats">
+                                <span>POWER: <span class="stat-value">∞ OVERDRIVE</span></span>
+                                <span>TIER: <span class="stat-value tier-3">ELITE</span></span>
+                            </div>
+                        </div>
+                        <button class="mod-install" data-upgrade="turbo">
+                            <span class="install-text">ACTIVATE</span>
+                            <span class="mod-cost"><i class="fas fa-coins"></i> <span class="price">2000</span></span>
+                        </button>
+                        <div class="mod-level">Lv.<span class="level">0</span></div>
+                    </div>
+
+                    <!-- Мод 4: Взлом -->
+                    <div class="mod-card" data-upgrade="boost">
+                        <div class="mod-icon">
+                            <i class="fas fa-database"></i>
+                            <div class="mod-badge">v4.0</div>
+                        </div>
+                        <div class="mod-info">
+                            <h3>DATA MINER</h3>
+                            <p class="mod-desc">Mine encrypted data blocks</p>
+                            <div class="mod-stats">
+                                <span>STORAGE: <span class="stat-value">10TB</span></span>
+                                <span>TIER: <span class="stat-value tier-4">LEGENDARY</span></span>
+                            </div>
+                        </div>
+                        <button class="mod-install" data-upgrade="boost">
+                            <span class="install-text">EXECUTE</span>
+                            <span class="mod-cost"><i class="fas fa-coins"></i> <span class="price">1000</span></span>
+                        </button>
+                        <div class="mod-level">Lv.<span class="level">0</span></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Миниигры и бусты -->
+            <section class="cyber-minigames">
+                <h2 class="section-title">
+                    <i class="fas fa-gamepad"></i>
+                    <span>SIDE OPERATIONS</span>
+                    <div class="title-line"></div>
+                </h2>
+                
+                <div class="operations-grid">
+                    <div class="op-card" id="boost-2x">
+                        <div class="op-header">
+                            <i class="fas fa-shield-alt"></i>
+                            <h3>SECURITY BREACH</h3>
+                        </div>
+                        <p class="op-desc">Override firewall protocols for 30s</p>
+                        <div class="op-reward">
+                            <span>REWARD:</span>
+                            <span class="reward-value">2x MULTIPLIER</span>
+                        </div>
+                        <button class="op-start">
+                            <span>INITIATE BREACH</span>
+                            <span class="op-cost">500 CRYPTO</span>
+                        </button>
+                        <div class="cooldown" id="boost-cooldown"></div>
+                    </div>
+                    
+                    <div class="op-card" id="data-raid">
+                        <div class="op-header">
+                            <i class="fas fa-download"></i>
+                            <h3>DATA RAID</h3>
+                        </div>
+                        <p class="op-desc">Steal corporate data packets</p>
+                        <div class="op-reward">
+                            <span>REWARD:</span>
+                            <span class="reward-value">+1000 CRYPTO</span>
+                        </div>
+                        <button class="op-start" id="data-raid-btn">
+                            <span>BEGIN RAID</span>
+                            <span class="op-cost">FREE</span>
+                        </button>
+                        <div class="timer" id="raid-timer">READY</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Таблица лидеров -->
+            <section class="cyber-leaderboard">
+                <h2 class="section-title">
+                    <i class="fas fa-globe-americas"></i>
+                    <span>CTOS NETWORK</span>
+                    <div class="title-line"></div>
+                </h2>
+                
+                <div class="network-terminal">
+                    <div class="terminal-header">
+                        <div class="tab active" data-tab="global">GLOBAL NETWORK</div>
+                        <div class="tab" data-tab="local">LOCAL HACKERS</div>
+                        <div class="tab" data-tab="crew">MY CREW</div>
+                    </div>
+                    
+                    <div class="terminal-body">
+                        <div class="leaderboard-table">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>RANK</th>
+                                        <th>HANDLE</th>
+                                        <th>CRYPTO</th>
+                                        <th>BREACHES</th>
+                                        <th>STATUS</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="leaderboard-body">
+                                    <!-- Данные загружаются через JS -->
+                                </tbody>
+                            </table>
+                        </div>
+                        
+                        <div class="player-stats">
+                            <div class="stat-card">
+                                <h4>YOUR POSITION</h4>
+                                <div class="stat-value rank-value" id="player-rank">#---</div>
+                            </div>
+                            <div class="stat-card">
+                                <h4>TOTAL CRYPTO</h4>
+                                <div class="stat-value" id="player-total">0</div>
+                            </div>
+                            <div class="stat-card">
+                                <h4>NETWORK STRENGTH</h4>
+                                <div class="stat-value" id="network-strength">0%</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- Футер с системными командами -->
+        <footer class="cyber-footer">
+            <div class="command-line">
+                <span class="prompt">>></span>
+                <input type="text" class="cmd-input" placeholder="Type command...">
+                <div class="cmd-suggestions">
+                    <span class="cmd-opt">/help</span>
+                    <span class="cmd-opt">/save</span>
+                    <span class="cmd-opt">/reset</span>
+                    <span class="cmd-opt">/export</span>
+                </div>
+            </div>
+            
+            <div class="system-controls">
+                <button class="sys-btn" id="save-btn">
+                    <i class="fas fa-save"></i>
+                    <span>SAVE PROGRESS</span>
+                </button>
+                <button class="sys-btn" id="export-btn">
+                    <i class="fas fa-file-export"></i>
+                    <span>EXPORT DATA</span>
+                </button>
+                <button class="sys-btn danger" id="reset-btn">
+                    <i class="fas fa-radiation"></i>
+                    <span>WIPE SYSTEM</span>
+                </button>
+            </div>
+            
+            <div class="connection-status">
+                <div class="conn-indicator connected">
+                    <div class="pulse"></div>
+                    <span>CONNECTED TO CTOS</span>
+                </div>
+                <div class="data-transfer">
+                    <i class="fas fa-exchange-alt"></i>
+                    <span>DATA FLOW: <span id="data-flow">0KB/s</span></span>
+                </div>
+            </div>
+        </footer>
+
+        <!-- Модалки и уведомления -->
+        <div class="cyber-modal" id="hack-modal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3><i class="fas fa-exclamation-triangle"></i> HACK DETECTED</h3>
+                    <button class="modal-close">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="hack-animation">
+                        <div class="progress-bar">
+                            <div class="progress-fill"></div>
+                        </div>
+                        <div class="hack-message" id="hack-message"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Аудио элементы (скрытые) -->
+    <audio id="hack-sound" src="https://assets.mixkit.co/sfx/preview/mixkit-unlock-game-notification-253.mp3" preload="auto"></audio>
+    <audio id="click-sound" src="https://assets.mixkit.co/sfx/preview/mixkit-electronic-retro-block-hit-2185.mp3" preload="auto"></audio>
+    <audio id="alert-sound" src="https://assets.mixkit.co/sfx/preview/mixkit-security-unauthorized-alert-1004.mp3" preload="auto"></audio>
+
+    <!-- Скрипты -->
+    <script src="game.js"></script>
+    <script src="script.js"></script>
+    <script src="effects.js"></script>
+</body>
+</html>
