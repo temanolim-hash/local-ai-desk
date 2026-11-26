@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+/.build/
+/bin/llama-server
+/bin/llama-server.exe
+/bin/*.dll
+/bin/libggml*.so*
+/bin/libllama*.so*
+/bin/libmtmd*.so*
+
+# Local model weights are large and should not be committed.
+models/*.gguf

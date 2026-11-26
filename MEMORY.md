@@ -1,0 +1,2 @@
+- [Local llama.cpp runtime](docs/local-llama-cpp-runtime.md) — Python bindings failed on this Replit image's GLIBC; use the Nix-provided server instead.
+- [Interrupting urllib streams](docs/urllib-stream-cancellation.md) — Closing a response from another thread can raise a reader-side error; suppress it only after cancellation is confirmed.

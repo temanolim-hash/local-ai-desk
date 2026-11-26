@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta id="theme-color" name="theme-color" content="#ffffff">
+    <meta name="description" content="Локальный офлайн-чат с моделью Qwen2.5.">
+    <title>Локальный ассистент</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/app.css">
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <div class="topbar-brand">
+          <button class="sidebar-toggle" id="sidebar-toggle" type="button" aria-label="Открыть историю общений" title="История общений">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"></path></svg>
+          </button>
+          <a class="brand" href="/" aria-label="Локальный ассистент — главная">
+            <span class="brand-mark" aria-hidden="true">q</span>
+            <span class="brand-copy">
+              <strong>Локальный ассистент</strong>
+              <span>Qwen2.5 · работает на этом устройстве</span>
+            </span>
+          </a>
+        </div>
+        <section class="topbar-load" aria-label="Нагрузка системы">
+          <div class="topbar-resource">
+            <div class="topbar-resource-label"><span>CPU</span><output id="cpu-value">—</output></div>
+            <svg class="resource-chart" viewBox="0 0 120 46" role="img" aria-label="График загрузки процессора за последнюю минуту">
+              <path class="resource-chart-grid" d="M0 2H120 M0 16H120 M0 30H120 M0 2V30 M30 2V30 M60 2V30 M90 2V30 M120 2V30"></path>
+              <polyline id="cpu-chart" points=""></polyline>
+              <text class="resource-chart-time" x="0" y="43" text-anchor="start">−60с</text>
+              <text class="resource-chart-time" x="60" y="43" text-anchor="middle">−30с</text>
+              <text class="resource-chart-time" x="120" y="43" text-anchor="end">сейчас</text>
+            </svg>
+          </div>
+          <div class="topbar-resource">
+            <div class="topbar-resource-label"><span>RAM</span><output id="memory-value">—</output></div>
+            <svg class="resource-chart" viewBox="0 0 120 46" role="img" aria-label="График использования памяти за последнюю минуту">
+              <path class="resource-chart-grid" d="M0 2H120 M0 16H120 M0 30H120 M0 2V30 M30 2V30 M60 2V30 M90 2V30 M120 2V30"></path>
+              <polyline id="memory-chart" points=""></polyline>
+              <text class="resource-chart-time" x="0" y="43" text-anchor="start">−60с</text>
+              <text class="resource-chart-time" x="60" y="43" text-anchor="middle">−30с</text>
+              <text class="resource-chart-time" x="120" y="43" text-anchor="end">сейчас</text>
+            </svg>
+          </div>
+        </section>
+        <div class="topbar-actions">
+          <div class="model-status" id="model-status" data-state="loading" role="status" aria-live="polite">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="status-label">Загрузка модели</span>
+          </div>
+          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Включить тёмную тему" title="Включить тёмную тему">
+            <svg class="theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"></path></svg>
+            <svg class="theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"></path></svg>
+          </button>
+          <button class="clear-button" id="clear-button" type="button" title="Очистить диалог" aria-label="Очистить диалог">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3"></path></svg>
+            <span>Новый диалог</span>
+          </button>
+        </div>
+      </header>
+
+      <aside class="history-sidebar" id="history-sidebar" aria-label="История общений">
+        <div class="sidebar-heading">
+          <span>Общие темы</span>
+          <button class="sidebar-new-button" id="sidebar-new-button" type="button" title="Новый диалог" aria-label="Новый диалог">+</button>
+        </div>
+        <section class="assistant-panel" aria-label="Выбор модели">
+          <label class="model-picker-label" for="model-select">Модель ассистента</label>
+          <select id="model-select" class="model-select" disabled aria-label="Выбрать модель"></select>
+        </section>
+        <nav class="conversation-list" id="conversation-list" aria-label="Список разговоров"></nav>
+        <section class="knowledge-section" aria-label="База знаний">
+          <div class="knowledge-heading">
+            <span>База знаний</span>
+            <button class="knowledge-toggle" id="knowledge-toggle" type="button" aria-expanded="false">Добавить</button>
+          </div>
+          <div class="knowledge-list" id="knowledge-list"></div>
+        </section>
+      </aside>
+
+      <dialog class="knowledge-dialog" id="knowledge-dialog" aria-labelledby="knowledge-dialog-title">
+        <form class="knowledge-form" id="knowledge-form">
+          <div class="knowledge-dialog-heading">
+            <div>
+              <p class="knowledge-dialog-eyebrow">БАЗА ЗНАНИЙ</p>
+              <h2 id="knowledge-dialog-title">Новая база</h2>
+            </div>
+            <button class="knowledge-close" id="knowledge-close" type="button" aria-label="Закрыть">×</button>
+          </div>
+          <label for="knowledge-name">Название</label>
+          <input id="knowledge-name" name="name" maxlength="120" placeholder="Например, Регламент маркировки" autocomplete="off" required>
+          <p class="knowledge-hint">Расширение файла система добавит автоматически.</p>
+          <label for="knowledge-content">Данные базы</label>
+          <textarea id="knowledge-content" name="content" rows="12" maxlength="2000000" placeholder="Введите или отредактируйте данные…" required></textarea>
+          <p class="knowledge-form-error" id="knowledge-form-error" role="alert" hidden></p>
+          <div class="knowledge-stats" aria-live="polite">
+            <span>Символов: <output id="knowledge-character-count">0</output></span>
+            <span>Расчётный размер: <output id="knowledge-expected-size">0 Б</output></span>
+            <span>На диске: <output id="knowledge-saved-size">—</output></span>
+          </div>
+          <div class="knowledge-dialog-actions">
+            <button class="knowledge-cancel" id="knowledge-cancel" type="button">Отмена</button>
+            <button class="knowledge-save" type="submit">Сохранить</button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog class="knowledge-dialog knowledge-confirm-dialog" id="knowledge-delete-dialog" aria-labelledby="knowledge-delete-title">
+        <div class="knowledge-confirm-content">
+          <p class="knowledge-dialog-eyebrow">ПОДТВЕРЖДЕНИЕ</p>
+          <h2 id="knowledge-delete-title">Удалить базу?</h2>
+          <p id="knowledge-delete-name"></p>
+          <div class="knowledge-dialog-actions">
+            <button class="knowledge-cancel" id="knowledge-delete-cancel" type="button">Нет</button>
+            <button class="knowledge-remove-confirm" id="knowledge-delete-confirm" type="button">Да, удалить</button>
+          </div>
+        </div>
+      </dialog>
+
+      <section class="chat-layout" aria-label="Чат с ассистентом">
+        <div class="messages" id="messages" role="log" aria-live="polite" aria-relevant="additions text">
+          <section class="welcome" id="welcome">
+            <div class="welcome-icon" aria-hidden="true">
+              <svg viewBox="0 0 48 48"><path d="M11 13.5A5.5 5.5 0 0 1 16.5 8h15a5.5 5.5 0 0 1 5.5 5.5v15a5.5 5.5 0 0 1-5.5 5.5H22l-9 6v-7.2a5.5 5.5 0 0 1-2-4.3z"></path><path d="M18 20h.01M24 20h.01M30 20h.01"></path></svg>
+            </div>
+            <p class="eyebrow">ВАШ ЛОКАЛЬНЫЙ ПОМОЩНИК</p>
+            <h1>С чего начнём?</h1>
+            <p class="welcome-copy">Задайте вопрос или опишите задачу. Диалог остаётся на время работы приложения.</p>
+            <div class="suggestions" aria-label="Примеры запросов">
+              <button type="button" class="suggestion" data-prompt="Объясни простыми словами, как работает машинное обучение.">
+                <span class="suggestion-icon">✳</span>
+                <span><strong>Объяснить тему</strong><small>Просто и по шагам</small></span>
+                <span class="suggestion-arrow" aria-hidden="true">↗</span>
+              </button>
+              <button type="button" class="suggestion" data-prompt="Помоги составить план на сегодня: важные задачи, перерывы и время на отдых.">
+                <span class="suggestion-icon">◷</span>
+                <span><strong>Составить план</strong><small>Организовать день</small></span>
+                <span class="suggestion-arrow" aria-hidden="true">↗</span>
+              </button>
+              <button type="button" class="suggestion" data-prompt="Предложи три идеи для небольшого проекта на выходные и кратко опиши каждую.">
+                <span class="suggestion-icon">⌘</span>
+                <span><strong>Найти идеи</strong><small>Для проекта или хобби</small></span>
+                <span class="suggestion-arrow" aria-hidden="true">↗</span>
+              </button>
+            </div>
+          </section>
+        </div>
+
+        <div class="error-banner" id="error-banner" role="alert" hidden></div>
+
+        <form class="composer" id="chat-form">
+          <label class="visually-hidden" for="message-input">Ваше сообщение</label>
+          <textarea id="message-input" name="message" rows="1" maxlength="20000" placeholder="Напишите сообщение…" autocomplete="off"></textarea>
+          <div class="composer-bottom">
+            <div class="composer-info">
+              <p><span class="privacy-lock" aria-hidden="true">⌑</span> Запросы обрабатываются локально</p>
+              <div class="reasoning-options">
+                <label class="reasoning-toggle" for="deep-thinking-toggle">
+                  <input id="deep-thinking-toggle" type="checkbox">
+                  <span>Глубокое мышление</span>
+                </label>
+                <label class="reasoning-toggle reasoning-summary-toggle" id="reasoning-summary-control" for="reasoning-summary-toggle" hidden>
+                  <input id="reasoning-summary-toggle" type="checkbox">
+                  <span>Краткое обоснование</span>
+                </label>
+              </div>
+            </div>
+            <div class="composer-controls">
+              <span class="key-hint">Enter — отправить</span>
+              <button class="stop-button" id="stop-button" type="button" aria-label="Остановить ответ" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="1"></rect></svg>
+                <span>Остановить</span>
+              </button>
+              <button class="send-button" id="send-button" type="submit" aria-label="Отправить сообщение" disabled>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7"></path></svg>
+              </button>
+            </div>
+          </div>
+        </form>
+        <p class="footer-note">Локальный режим · История очистится после перезапуска</p>
+      </section>
+    </main>
+  </body>
+</html>
