@@ -85,7 +85,12 @@ DEFAULT_SYSTEM_PROMPT = """Ты — старший бизнес-аналитик
   5. **Возможные ошибки** (если информация есть в материалах)"""
 
 DEFAULT_TEMPERATURE = 0.50
+DEFAULT_MAX_TOKENS = 1024
 DEFAULT_MODEL_STARTUP_TIMEOUT = 900
+MAX_CONTEXT_HISTORY_MESSAGES = 4
+MAX_CONTEXT_HISTORY_TOKENS = 1500
+MAX_RAG_CONTEXT_CHARS = 4000
+MAX_RAG_CONTEXT_CHUNKS = 3
 MODELS_ROOT = APPLICATION_ROOT / "models"
 DEEP_THINKING_INSTRUCTIONS = """Режим тщательной проверки:
 Перед ответом внимательно разберись в запросе, проверь согласованность ключевых выводов и отделяй подтверждённые сведения от предположений. При недостатке данных явно обозначь неопределённость. Не показывай черновик или подробную внутреннюю цепочку рассуждений; выдай только готовый ответ."""
@@ -1038,7 +1043,7 @@ class OfflineAssistant:
         model,
         *,
         system_prompt: str = DEFAULT_SYSTEM_PROMPT,
-        max_tokens: int = 512,
+        max_tokens: int = DEFAULT_MAX_TOKENS,
         temperature: float = DEFAULT_TEMPERATURE,
         history: list[dict[str, str]] | None = None,
         context_size: int = 8192,
@@ -1072,6 +1077,13 @@ class OfflineAssistant:
             {"role": "system", "content": self._system_prompt},
         ]
 
+    @staticmethod
+    def _estimate_message_tokens(messages: list[dict[str, str]]) -> int:
+        return sum(
+            (len(message["content"].encode("utf-8")) + 1) // 2 + 8
+            for message in messages
+        )
+
     def _fit_context(
         self,
         messages: list[dict[str, str]],
@@ -1093,12 +1105,11 @@ class OfflineAssistant:
         tail_count = min(preserve_tail, max(0, len(messages) - 1))
         tail = messages[len(messages) - tail_count:] if tail_count else []
         history_end = len(messages) - tail_count if tail_count else len(messages)
-        history = messages[1:history_end]
+        history = self._limit_history(messages[1:history_end])
 
         def estimated_tokens() -> int:
-            return sum(
-                (len(message["content"].encode("utf-8")) + 1) // 2 + 8
-                for message in [*system_message, *history, *tail]
+            return self._estimate_message_tokens(
+                [*system_message, *history, *tail]
             )
 
         while history and estimated_tokens() > token_budget:
@@ -1118,6 +1129,34 @@ class OfflineAssistant:
                 "системный промпт/сообщение."
             )
         return [message.copy() for message in [*system_message, *history, *tail]]
+
+    @staticmethod
+    def _limit_history(history: list[dict[str, str]]) -> list[dict[str, str]]:
+        limited = [message.copy() for message in history[-MAX_CONTEXT_HISTORY_MESSAGES:]]
+
+        def estimated_tokens() -> int:
+            return OfflineAssistant._estimate_message_tokens(limited)
+
+        while limited and estimated_tokens() > MAX_CONTEXT_HISTORY_TOKENS:
+            if (
+                len(limited) > 1
+                and limited[0]["role"] == "user"
+                and limited[1]["role"] == "assistant"
+            ):
+                limited = limited[2:]
+                continue
+            if len(limited) > 1:
+                limited.pop(0)
+                continue
+
+            content = limited[0]["content"]
+            token_count = estimated_tokens()
+            keep_length = max(
+                0,
+                int(len(content) * MAX_CONTEXT_HISTORY_TOKENS / token_count) - 1,
+            )
+            limited[0]["content"] = content[-keep_length:] if keep_length else ""
+        return limited
 
     def stream_reply(
         self,
@@ -1186,7 +1225,18 @@ class OfflineAssistant:
         ]
         retrieval: list[dict[str, str]] = []
         if bool(agent["use_rag"]) and knowledge_base is not None:
-            retrieval = knowledge_base.retrieve(user_text, limit=5)
+            retrieved = knowledge_base.retrieve(
+                user_text,
+                limit=MAX_RAG_CONTEXT_CHUNKS,
+            )
+            remaining_chars = MAX_RAG_CONTEXT_CHARS
+            for item in retrieved[:MAX_RAG_CONTEXT_CHUNKS]:
+                if remaining_chars <= 0:
+                    break
+                text = item["text"][:remaining_chars]
+                if text:
+                    retrieval.append({**item, "text": text})
+                    remaining_chars -= len(text)
         logger.info(
             "RAG search: agent=%s chunks=%s sources=%s chars=%s",
             selected_agent_id,
@@ -2994,8 +3044,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--max-tokens",
         type=int,
-        default=256,
-        help="Максимум токенов в ответе (по умолчанию: 256).",
+        default=DEFAULT_MAX_TOKENS,
+        help=f"Максимум токенов в ответе (по умолчанию: {DEFAULT_MAX_TOKENS}).",
     )
     parser.add_argument(
         "--threads",

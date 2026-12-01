@@ -13,6 +13,41 @@ import run
 
 
 class RunLauncherTests(unittest.TestCase):
+    def test_launcher_passes_default_response_token_limit(self):
+        profile = run.HardwareProfile(
+            "Linux",
+            "x86_64",
+            "test-cpu",
+            4,
+            None,
+            (),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            model_path = Path(directory) / "model.gguf"
+            model_path.write_bytes(b"model")
+            server_path = Path(directory) / "llama-server"
+            with (
+                patch.object(run, "IS_FROZEN", True),
+                patch.object(run, "ensure_venv", return_value=None),
+                patch.object(run, "install_requirements"),
+                patch.object(run, "_select_model", return_value=(model_path, False)),
+                patch.object(run, "detect_hardware", return_value=profile),
+                patch.object(run, "_server_executable", return_value=server_path),
+                patch.object(run, "_server_devices", return_value=()),
+                patch.object(run, "_read_profile", return_value={}),
+                patch.object(run, "_needs_server_install", return_value=False),
+                patch.object(run, "_save_profile"),
+                patch("assistant.main", return_value=0) as assistant_main,
+            ):
+                self.assertEqual(run.main([]), 0)
+
+        launched_args = assistant_main.call_args.args[0]
+        max_token_index = launched_args.index("--max-tokens")
+        self.assertEqual(
+            launched_args[max_token_index + 1],
+            str(run.DEFAULT_ASSISTANT_MAX_TOKENS),
+        )
+
     def test_frozen_launcher_skips_venv_and_dependency_installation(self):
         with (
             patch.object(run, "IS_FROZEN", True),

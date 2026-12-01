@@ -498,6 +498,7 @@ class OfflineAssistantTests(unittest.TestCase):
         args = build_parser().parse_args([])
 
         self.assertEqual(args.temperature, DEFAULT_TEMPERATURE)
+        self.assertEqual(args.max_tokens, 1024)
         self.assertEqual(args.context_size, 8192)
         self.assertEqual(args.model, "models/qwen2.5-7b-instruct-q3_k_m.gguf")
         self.assertEqual(args.gpu_layers, "auto")
@@ -807,6 +808,119 @@ class OfflineAssistantTests(unittest.TestCase):
         self.assertNotIn("старый вопрос", fitted_content)
         self.assertIn("недавний вопрос", fitted_content)
         self.assertIn("текущий вопрос", fitted_content)
+
+    def test_context_history_keeps_only_recent_messages_within_budget(self):
+        history = [
+            {"role": "user", "content": f"вопрос {index} " + "x" * 1000}
+            if index % 2 == 0
+            else {"role": "assistant", "content": f"ответ {index} " + "y" * 1000}
+            for index in range(8)
+        ]
+        model = FakeModel()
+        local_assistant = OfflineAssistant(
+            model,
+            system_prompt="sys",
+            max_tokens=20,
+            context_size=8192,
+            history=history,
+        )
+
+        list(local_assistant.stream_reply("Новый вопрос"))
+
+        model_messages = model.calls[0]["messages"]
+        history_messages = model_messages[1:-1]
+        self.assertLessEqual(len(history_messages), 4)
+        self.assertLessEqual(
+            OfflineAssistant._estimate_message_tokens(history_messages),
+            assistant.MAX_CONTEXT_HISTORY_TOKENS,
+        )
+        self.assertIn(
+            "вопрос 6",
+            "\n".join(message["content"] for message in history_messages),
+        )
+        self.assertNotIn(
+            "вопрос 0",
+            "\n".join(message["content"] for message in model_messages),
+        )
+
+    def test_rag_documents_keep_priority_over_history_when_context_is_tight(self):
+        class StaticKnowledge:
+            def retrieve(self, query, limit):
+                self.requested_limit = limit
+                return [{
+                    "source": "priority.txt",
+                    "text": "Подтверждённый фрагмент " * 35 + "RAG_END_MARKER",
+                }]
+
+        history = [
+            {"role": "user", "content": "старый вопрос " + "x" * 3000},
+            {"role": "assistant", "content": "старый ответ " + "y" * 3000},
+            {"role": "user", "content": "новый вопрос " + "z" * 3000},
+            {"role": "assistant", "content": "новый ответ " + "w" * 3000},
+        ]
+        knowledge = StaticKnowledge()
+        model = FakeModel()
+        local_assistant = OfflineAssistant(
+            model,
+            system_prompt="sys",
+            max_tokens=20,
+            context_size=3000,
+            history=history,
+        )
+
+        list(
+            local_assistant.stream_reply(
+                "Вопрос о документе",
+                knowledge_base=knowledge,
+            )
+        )
+
+        model_prompt = "\n".join(
+            message["content"] for message in model.calls[0]["messages"]
+        )
+        self.assertEqual(knowledge.requested_limit, 3)
+        self.assertIn("RAG_END_MARKER", model_prompt)
+        self.assertIn("priority.txt", model_prompt)
+        self.assertNotIn("старый вопрос", model_prompt)
+        self.assertNotIn("новый вопрос", model_prompt)
+
+    def test_rag_uses_at_most_three_chunks_and_four_thousand_characters(self):
+        class StaticKnowledge:
+            def retrieve(self, query, limit):
+                self.requested_limit = limit
+                return [
+                    {"source": "one.txt", "text": "A" * 1800},
+                    {"source": "two.txt", "text": "B" * 1800},
+                    {"source": "three.txt", "text": "C" * 1800},
+                ]
+
+        knowledge = StaticKnowledge()
+        model = FakeModel()
+        local_assistant = OfflineAssistant(
+            model,
+            system_prompt="sys",
+            max_tokens=20,
+            context_size=8192,
+        )
+
+        list(
+            local_assistant.stream_reply(
+                "Ищи A B C",
+                knowledge_base=knowledge,
+            )
+        )
+
+        model_prompt = model.calls[0]["messages"][-1]["content"]
+        self.assertEqual(knowledge.requested_limit, 3)
+
+        def document_text(source):
+            return model_prompt.split(
+                f'<document_context source="{source}">', 1
+            )[1].split("</document_context>", 1)[0]
+
+        self.assertEqual(document_text("one.txt"), "A" * 1800)
+        self.assertEqual(document_text("two.txt"), "B" * 1800)
+        self.assertEqual(document_text("three.txt"), "C" * 400)
 
     def test_context_budget_discards_low_priority_rag_chunks(self):
         class StaticKnowledge:

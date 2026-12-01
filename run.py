@@ -44,6 +44,7 @@ DEFAULT_MODEL_URL = (
     "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF/resolve/main/"
     "qwen2.5-7b-instruct-q3_k_m.gguf"
 )
+DEFAULT_ASSISTANT_MAX_TOKENS = 1024
 RELEASES_API = (
     "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=100"
 )
@@ -1289,6 +1290,13 @@ def main(argv: list[str] | None = None) -> int:
             for arg in assistant_args
         ):
             assistant_args.extend(["--gpu-layers", gpu_layers])
+        if not any(
+            arg == "--max-tokens" or arg.startswith("--max-tokens=")
+            for arg in assistant_args
+        ):
+            assistant_args.extend(
+                ["--max-tokens", str(DEFAULT_ASSISTANT_MAX_TOKENS)]
+            )
 
         if IS_FROZEN:
             print("[ЭТАП] Запуск веб-интерфейса", flush=True)
