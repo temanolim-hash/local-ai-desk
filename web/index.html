@@ -14,7 +14,7 @@
     <main class="app-shell">
       <header class="topbar">
         <div class="topbar-brand">
-          <button class="sidebar-toggle" id="sidebar-toggle" type="button" aria-label="Открыть историю общений" title="История общений">
+          <button class="sidebar-toggle" id="sidebar-toggle" type="button" aria-label="Свернуть историю общений" title="Свернуть/показать историю">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"></path></svg>
           </button>
           <a class="brand" href="/" aria-label="Локальный ассистент — главная">
@@ -25,9 +25,9 @@
             </span>
           </a>
         </div>
-        <section class="topbar-load" aria-label="Нагрузка системы">
-          <div class="topbar-resource">
-            <div class="topbar-resource-label"><span>CPU</span><output id="cpu-value">—</output></div>
+        <button class="topbar-load" id="resource-chart-button" type="button" aria-label="Подробная информация о производительности">
+          <span class="topbar-resource" data-resource-target="cpu">
+            <span class="topbar-resource-label"><span>CPU</span><output id="cpu-value">—</output></span>
             <svg class="resource-chart" viewBox="0 0 120 46" role="img" aria-label="График загрузки процессора за последнюю минуту">
               <path class="resource-chart-grid" d="M0 2H120 M0 16H120 M0 30H120 M0 2V30 M30 2V30 M60 2V30 M90 2V30 M120 2V30"></path>
               <polyline id="cpu-chart" points=""></polyline>
@@ -35,9 +35,9 @@
               <text class="resource-chart-time" x="60" y="43" text-anchor="middle">−30с</text>
               <text class="resource-chart-time" x="120" y="43" text-anchor="end">сейчас</text>
             </svg>
-          </div>
-          <div class="topbar-resource">
-            <div class="topbar-resource-label"><span>RAM</span><output id="memory-value">—</output></div>
+          </span>
+          <span class="topbar-resource" data-resource-target="memory">
+            <span class="topbar-resource-label"><span>RAM</span><output id="memory-value">—</output></span>
             <svg class="resource-chart" viewBox="0 0 120 46" role="img" aria-label="График использования памяти за последнюю минуту">
               <path class="resource-chart-grid" d="M0 2H120 M0 16H120 M0 30H120 M0 2V30 M30 2V30 M60 2V30 M90 2V30 M120 2V30"></path>
               <polyline id="memory-chart" points=""></polyline>
@@ -45,20 +45,23 @@
               <text class="resource-chart-time" x="60" y="43" text-anchor="middle">−30с</text>
               <text class="resource-chart-time" x="120" y="43" text-anchor="end">сейчас</text>
             </svg>
-          </div>
-        </section>
+          </span>
+        </button>
         <div class="topbar-actions">
           <div class="model-status" id="model-status" data-state="loading" role="status" aria-live="polite">
             <span class="status-dot" aria-hidden="true"></span>
             <span id="status-label">Загрузка модели</span>
           </div>
+          <button class="resource-details-button" id="resource-details-button" type="button" title="Подробнее о производительности" aria-label="Подробнее о производительности">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h16M8 16v-5m4 5V7m4 9v-7m4 7v-4"></path></svg>
+            <span>Подробнее</span>
+          </button>
           <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Включить тёмную тему" title="Включить тёмную тему">
             <svg class="theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"></path></svg>
             <svg class="theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"></path></svg>
           </button>
-          <button class="clear-button" id="clear-button" type="button" title="Очистить диалог" aria-label="Очистить диалог">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3"></path></svg>
-            <span>Новый диалог</span>
+          <button class="settings-button" id="settings-button" type="button" title="Настройки модели" aria-label="Настройки модели">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"></path><path d="m19.4 15 .1.1a1.8 1.8 0 0 1-2.5 2.5l-.1-.1a1.8 1.8 0 0 0-3 .9v.2a1.8 1.8 0 0 1-3.6 0v-.2a1.8 1.8 0 0 0-3-.9l-.1.1a1.8 1.8 0 0 1-2.5-2.5l.1-.1a1.8 1.8 0 0 0-.9-3H3.7a1.8 1.8 0 0 1 0-3.6h.2a1.8 1.8 0 0 0 .9-3l-.1-.1a1.8 1.8 0 0 1 2.5-2.5l.1.1a1.8 1.8 0 0 0 3-.9v-.2a1.8 1.8 0 0 1 3.6 0v.2a1.8 1.8 0 0 0 3 .9l.1-.1a1.8 1.8 0 0 1 2.5 2.5l-.1.1a1.8 1.8 0 0 0 .9 3h.2a1.8 1.8 0 0 1 0 3.6h-.2a1.8 1.8 0 0 0-.9 3Z"></path></svg>
           </button>
         </div>
       </header>
@@ -68,25 +71,233 @@
           <span>Общие темы</span>
           <button class="sidebar-new-button" id="sidebar-new-button" type="button" title="Новый диалог" aria-label="Новый диалог">+</button>
         </div>
-        <section class="assistant-panel" aria-label="Выбор модели">
-          <label class="model-picker-label" for="model-select">Модель ассистента</label>
-          <select id="model-select" class="model-select" disabled aria-label="Выбрать модель"></select>
-        </section>
         <nav class="conversation-list" id="conversation-list" aria-label="Список разговоров"></nav>
-        <section class="knowledge-section" aria-label="База знаний">
+        <section class="knowledge-section" aria-label="База данных">
           <div class="knowledge-heading">
-            <span>База знаний</span>
-            <button class="knowledge-toggle" id="knowledge-toggle" type="button" aria-expanded="false">Добавить</button>
+            <span>База данных</span>
           </div>
-          <div class="knowledge-list" id="knowledge-list"></div>
+          <div class="knowledge-sidebar-summary">
+            <span id="knowledge-total-count">0 файлов</span>
+            <span id="knowledge-total-size">0 Б</span>
+          </div>
+          <button class="knowledge-toggle" id="knowledge-open" type="button" aria-haspopup="dialog">Открыть БД</button>
         </section>
       </aside>
+
+      <dialog class="settings-dialog" id="settings-dialog" aria-labelledby="settings-title">
+        <form class="settings-form" id="settings-form">
+          <div class="settings-heading">
+            <div>
+              <p class="knowledge-dialog-eyebrow">ПАРАМЕТРЫ МОДЕЛИ</p>
+              <h2 id="settings-title">Настройки</h2>
+            </div>
+            <button class="knowledge-close" id="settings-close" type="button" aria-label="Закрыть">×</button>
+          </div>
+          <label for="settings-model">Модель</label>
+          <select id="settings-model" class="model-select" required></select>
+          <button class="prompt-edit-button" id="prompt-edit-button" type="button" aria-expanded="false">Редактировать промпт</button>
+          <div class="settings-prompt-field" id="settings-prompt-field" hidden>
+            <div class="settings-prompt-heading">
+              <label for="settings-system-prompt">Системный промпт</label>
+              <button class="prompt-default-button" id="prompt-default-button" type="button">По умолчанию</button>
+            </div>
+            <textarea id="settings-system-prompt" rows="8" maxlength="12000"></textarea>
+            <p class="settings-hint">Максимум 12000 символов.</p>
+          </div>
+          <label class="settings-label-with-info" for="settings-temperature">
+            <span>Температура</span>
+            <output id="temperature-value">0.15</output>
+            <button class="settings-info-button" type="button" aria-label="Информация о температуре" aria-describedby="temperature-tooltip">i</button>
+            <span class="settings-tooltip" id="temperature-tooltip" role="tooltip" popover="manual">Управляет случайностью генерации: низкое значение делает ответы более предсказуемыми, высокое — более разнообразными. Высокая температура не гарантирует точность.</span>
+          </label>
+          <input id="settings-temperature" type="range" min="0" max="2" step="0.05" value="0.15">
+          <label for="settings-device-mode">Устройство генерации</label>
+          <select id="settings-device-mode">
+            <option value="auto">AUTO — сначала GPU, затем CPU</option>
+            <option value="cpu">CPU — процессор</option>
+            <option value="gpu">GPU — выбрать видеокарту</option>
+          </select>
+          <div class="settings-gpu-field" id="settings-gpu-field" hidden>
+            <label for="settings-gpu-device">Видеокарта</label>
+            <select id="settings-gpu-device"></select>
+            <p class="settings-hint" id="settings-device-info" role="status">Загрузка списка устройств…</p>
+          </div>
+          <div class="settings-number-grid">
+            <div>
+              <label class="settings-label-with-info" for="settings-context-size">
+                <span>Контекст, токены</span>
+                <button class="settings-info-button" type="button" aria-label="Информация о размере контекста" aria-describedby="context-size-tooltip">i</button>
+                <span class="settings-tooltip" id="context-size-tooltip" role="tooltip" popover="manual">Размер окна модели в токенах. В него помещаются системный промпт, история, найденные документы и место для ответа. Увеличение контекста позволяет передать больше текста, но требует больше памяти.</span>
+              </label>
+              <input id="settings-context-size" type="number" min="512" max="131072" step="512" required>
+            </div>
+            <div>
+              <label class="settings-label-with-info" for="settings-max-tokens">
+                <span>Максимум ответа</span>
+                <button class="settings-info-button" type="button" aria-label="Информация о максимуме ответа" aria-describedby="max-tokens-tooltip">i</button>
+                <span class="settings-tooltip" id="max-tokens-tooltip" role="tooltip" popover="manual">Верхняя граница длины ответа в токенах, а не обещание такой длины. Больший лимит позволяет сформировать более длинный ответ, но может увеличить время генерации; для него нужен запас в контексте.</span>
+              </label>
+              <input id="settings-max-tokens" type="number" min="1" max="32768" required>
+            </div>
+            <div>
+              <label class="settings-label-with-info" for="settings-threads">
+                <span>Потоки CPU</span>
+                <button class="settings-info-button" type="button" aria-label="Информация о потоках CPU" aria-describedby="threads-tooltip">i</button>
+                <span class="settings-tooltip" id="threads-tooltip" role="tooltip" popover="manual">Число потоков процессора, используемых вычислениями модели. Увеличение может ускорить генерацию на CPU до возможностей процессора, но повышает его загрузку и не всегда даёт прирост скорости.</span>
+              </label>
+              <input id="settings-threads" type="number" min="1" max="256" required>
+            </div>
+          </div>
+          <p class="settings-form-error" id="settings-form-error" role="alert" hidden></p>
+          <p class="settings-hint">Изменение модели, контекста, потоков или устройства перезапустит модель.</p>
+          <div class="settings-actions">
+            <button class="knowledge-cancel" id="settings-cancel" type="button">Отмена</button>
+            <button class="knowledge-save" id="settings-save" type="submit">Сохранить</button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog class="resource-dialog" id="resource-dialog" aria-labelledby="resource-dialog-title">
+        <div class="resource-window">
+          <header class="resource-window-header">
+            <div>
+              <p class="knowledge-dialog-eyebrow">ДИСПЕТЧЕР ЗАДАЧ</p>
+              <h2 id="resource-dialog-title">Производительность</h2>
+            </div>
+            <div class="resource-window-actions">
+              <span id="resource-last-updated">Ожидание данных…</span>
+              <button class="knowledge-close" id="resource-close" type="button" aria-label="Закрыть">×</button>
+            </div>
+          </header>
+          <div class="resource-window-body">
+            <nav class="resource-navigation" aria-label="Компоненты системы">
+              <button class="resource-navigation-item" type="button" data-resource-view="overview" aria-pressed="true">
+                <span class="resource-navigation-icon" aria-hidden="true">▦</span><span>Обзор</span>
+              </button>
+              <button class="resource-navigation-item" type="button" data-resource-view="cpu" aria-pressed="false">
+                <span class="resource-navigation-icon" aria-hidden="true">◫</span><span>ЦП</span>
+              </button>
+              <button class="resource-navigation-item" type="button" data-resource-view="memory" aria-pressed="false">
+                <span class="resource-navigation-icon" aria-hidden="true">▤</span><span>Память</span>
+              </button>
+              <button class="resource-navigation-item" type="button" data-resource-view="gpu" aria-pressed="false">
+                <span class="resource-navigation-icon" aria-hidden="true">▣</span><span>GPU</span>
+              </button>
+            </nav>
+            <section class="resource-dashboard" aria-labelledby="resource-view-title">
+              <div class="resource-dashboard-heading">
+                <div>
+                  <p class="knowledge-dialog-eyebrow" id="resource-view-eyebrow">ОБЩИЙ ГРАФИК</p>
+                  <h3 id="resource-view-title">Нагрузка системы</h3>
+                  <p id="resource-view-description">Загрузка CPU, использование памяти и GPU за последнюю минуту.</p>
+                </div>
+                <span class="resource-live-indicator"><i aria-hidden="true"></i> Обновление каждые 2,5 с</span>
+              </div>
+              <div class="resource-chart-container">
+                <svg class="resource-detail-chart" viewBox="0 0 720 240" role="img" aria-label="График нагрузки системы за последнюю минуту">
+                  <path class="resource-detail-grid" d="M54 20H704 M54 63.75H704 M54 107.5H704 M54 151.25H704 M54 195H704 M54 20V195 M184 20V195 M314 20V195 M444 20V195 M574 20V195 M704 20V195"></path>
+                  <text class="resource-axis-label" x="46" y="24" text-anchor="end">100%</text>
+                  <text class="resource-axis-label" x="46" y="111" text-anchor="end">50%</text>
+                  <text class="resource-axis-label" x="46" y="199" text-anchor="end">0%</text>
+                  <text class="resource-axis-label" x="54" y="222" text-anchor="start">−60 с</text>
+                  <text class="resource-axis-label" x="379" y="222" text-anchor="middle">−30 с</text>
+                  <text class="resource-axis-label" x="704" y="222" text-anchor="end">сейчас</text>
+                  <polyline id="resource-chart-cpu" class="resource-line-cpu" points=""></polyline>
+                  <polyline id="resource-chart-memory" class="resource-line-memory" points=""></polyline>
+                  <polyline id="resource-chart-gpu" class="resource-line-gpu" points=""></polyline>
+                </svg>
+                <div class="resource-chart-legend" aria-label="Обозначения графика">
+                  <span data-series-legend="cpu"><i class="legend-cpu"></i> CPU</span>
+                  <span data-series-legend="memory"><i class="legend-memory"></i> RAM</span>
+                  <span data-series-legend="gpu"><i class="legend-gpu"></i> GPU</span>
+                </div>
+              </div>
+              <section class="resource-stat-grid" id="resource-stat-grid" aria-label="Текущие показатели"></section>
+              <p class="resource-data-note" id="resource-data-note"></p>
+            </section>
+          </div>
+        </div>
+      </dialog>
+
+      <dialog class="knowledge-database-dialog" id="knowledge-database-dialog" aria-labelledby="knowledge-database-title">
+        <section class="knowledge-database-window">
+          <header class="knowledge-database-header">
+            <div>
+              <p class="knowledge-dialog-eyebrow">ЛОКАЛЬНОЕ ХРАНИЛИЩЕ</p>
+              <h2 id="knowledge-database-title">База данных</h2>
+            </div>
+            <button class="knowledge-close" id="knowledge-database-close" type="button" aria-label="Закрыть">×</button>
+          </header>
+          <div class="knowledge-database-toolbar" id="knowledge-database-toolbar">
+            <label class="knowledge-search-field" for="knowledge-search">
+              <span aria-hidden="true">⌕</span>
+              <input id="knowledge-search" type="search" placeholder="Поиск по названию…" autocomplete="off">
+            </label>
+            <label class="knowledge-filter-field" for="knowledge-type-filter">
+              <span>Тип файла</span>
+              <select id="knowledge-type-filter">
+                <option value="all">Все типы</option>
+              </select>
+            </label>
+            <label class="knowledge-filter-field" for="knowledge-sort">
+              <span>Сортировка</span>
+              <select id="knowledge-sort">
+                <option value="name-asc">Название: А—Я</option>
+                <option value="name-desc">Название: Я—А</option>
+                <option value="date-desc">Сначала новые</option>
+                <option value="date-asc">Сначала старые</option>
+                <option value="size-desc">Сначала большие</option>
+                <option value="size-asc">Сначала маленькие</option>
+              </select>
+            </label>
+            <button class="knowledge-add-button" id="knowledge-add-button" type="button">Добавить файл</button>
+          </div>
+          <div class="knowledge-database-content" id="knowledge-database-content">
+            <div class="knowledge-database-error" id="knowledge-database-error" role="alert" hidden></div>
+            <div class="knowledge-table-scroll">
+              <table class="knowledge-table">
+                <thead>
+                  <tr>
+                    <th scope="col"><input id="knowledge-select-all" type="checkbox" aria-label="Выбрать все отображаемые файлы"></th>
+                    <th scope="col">Название</th>
+                    <th scope="col">Тип</th>
+                    <th scope="col">Размер</th>
+                    <th scope="col">Добавлен</th>
+                    <th scope="col">Действия</th>
+                  </tr>
+                </thead>
+                <tbody id="knowledge-list"></tbody>
+              </table>
+              <p class="knowledge-empty-state" id="knowledge-empty-state" hidden>Файлы не найдены.</p>
+            </div>
+          </div>
+          <section class="knowledge-preview-view" id="knowledge-preview-view" aria-labelledby="knowledge-preview-title" hidden>
+            <button class="knowledge-preview-back" id="knowledge-preview-back" type="button">← К списку документов</button>
+            <div class="knowledge-preview-heading">
+              <h3 id="knowledge-preview-title"></h3>
+              <p id="knowledge-preview-meta"></p>
+            </div>
+            <pre class="knowledge-preview-text" id="knowledge-preview-text"></pre>
+          </section>
+          <footer class="knowledge-database-footer" id="knowledge-database-footer">
+            <div class="knowledge-database-summary">
+              <strong id="knowledge-database-count">0 файлов</strong>
+              <span>Общий объём: <output id="knowledge-database-size">0 Б</output></span>
+              <span id="knowledge-selection-count">Выбрано: 0</span>
+            </div>
+            <div class="knowledge-database-actions">
+              <button class="knowledge-backup-button" id="knowledge-backup" type="button">Сделать бэкап ZIP</button>
+              <button class="knowledge-download-button" id="knowledge-download-selected" type="button" disabled>Скачать выбранное</button>
+            </div>
+          </footer>
+        </section>
+      </dialog>
 
       <dialog class="knowledge-dialog" id="knowledge-dialog" aria-labelledby="knowledge-dialog-title">
         <form class="knowledge-form" id="knowledge-form">
           <div class="knowledge-dialog-heading">
             <div>
-              <p class="knowledge-dialog-eyebrow">БАЗА ЗНАНИЙ</p>
+              <p class="knowledge-dialog-eyebrow">БАЗА ДАННЫХ</p>
               <h2 id="knowledge-dialog-title">Новая база</h2>
             </div>
             <button class="knowledge-close" id="knowledge-close" type="button" aria-label="Закрыть">×</button>
@@ -94,6 +305,10 @@
           <label for="knowledge-name">Название</label>
           <input id="knowledge-name" name="name" maxlength="120" placeholder="Например, Регламент маркировки" autocomplete="off" required>
           <p class="knowledge-hint">Расширение файла система добавит автоматически.</p>
+          <label for="knowledge-upload">Загрузить TXT, Word или Excel</label>
+          <input id="knowledge-upload" name="upload" type="file" accept=".txt,.docx,.xlsx">
+          <p class="knowledge-hint">Максимальный размер файла — 2 МБ.</p>
+          <p class="knowledge-hint" id="knowledge-edit-hint"></p>
           <label for="knowledge-content">Данные базы</label>
           <textarea id="knowledge-content" name="content" rows="12" maxlength="2000000" placeholder="Введите или отредактируйте данные…" required></textarea>
           <p class="knowledge-form-error" id="knowledge-form-error" role="alert" hidden></p>
@@ -168,6 +383,15 @@
                   <span>Краткое обоснование</span>
                 </label>
               </div>
+              <label class="agent-select-label" for="agent-select">
+                <span>Режим</span>
+                <select id="agent-select" aria-label="Режим работы AI-агента">
+                  <option value="auto">Авто</option>
+                  <option value="consultant">Консультант</option>
+                  <option value="writer">Инструкция (DOCX)</option>
+                  <option value="analyst">Глубокий анализ</option>
+                </select>
+              </label>
             </div>
             <div class="composer-controls">
               <span class="key-hint">Enter — отправить</span>

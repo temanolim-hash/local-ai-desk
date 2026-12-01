@@ -25,7 +25,7 @@ outputType = "webview"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "python assistant.py --web"
+args = "python assistant.py --web --web-host 0.0.0.0"
 waitForPort = 5000
 
 [[ports]]

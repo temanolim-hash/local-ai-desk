@@ -13,3 +13,8 @@ venv/
 
 # Local model weights are large and should not be committed.
 models/*.gguf
+
+# Runtime-generated instruction documents are private local output.
+data/generated/
+hardware_profile.json
+models/*.gguf.part

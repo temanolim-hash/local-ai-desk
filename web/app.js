@@ -1,6 +1,6 @@
 const statusPill = document.querySelector("#model-status");
 const statusLabel = document.querySelector("#status-label");
-const modelSelect = document.querySelector("#model-select");
+const settingsModelSelect = document.querySelector("#settings-model");
 const cpuValue = document.querySelector("#cpu-value");
 const cpuChart = document.querySelector("#cpu-chart");
 const memoryValue = document.querySelector("#memory-value");
@@ -12,9 +12,39 @@ const input = document.querySelector("#message-input");
 const sendButton = document.querySelector("#send-button");
 const stopButton = document.querySelector("#stop-button");
 const deepThinkingToggle = document.querySelector("#deep-thinking-toggle");
+const agentSelect = document.querySelector("#agent-select");
 const reasoningSummaryToggle = document.querySelector("#reasoning-summary-toggle");
 const reasoningSummaryControl = document.querySelector("#reasoning-summary-control");
-const clearButton = document.querySelector("#clear-button");
+const settingsButton = document.querySelector("#settings-button");
+const settingsDialog = document.querySelector("#settings-dialog");
+const settingsForm = document.querySelector("#settings-form");
+const resourceDialog = document.querySelector("#resource-dialog");
+const resourceChartButton = document.querySelector("#resource-chart-button");
+const resourceDetailsButton = document.querySelector("#resource-details-button");
+const resourceStatGrid = document.querySelector("#resource-stat-grid");
+const resourceDataNote = document.querySelector("#resource-data-note");
+const resourceLastUpdated = document.querySelector("#resource-last-updated");
+const resourceViewTitle = document.querySelector("#resource-view-title");
+const resourceViewEyebrow = document.querySelector("#resource-view-eyebrow");
+const resourceViewDescription = document.querySelector("#resource-view-description");
+const resourceChartCpu = document.querySelector("#resource-chart-cpu");
+const resourceChartMemory = document.querySelector("#resource-chart-memory");
+const resourceChartGpu = document.querySelector("#resource-chart-gpu");
+const settingsTemperature = document.querySelector("#settings-temperature");
+const settingsTemperatureValue = document.querySelector("#temperature-value");
+const settingsDeviceMode = document.querySelector("#settings-device-mode");
+const settingsGpuField = document.querySelector("#settings-gpu-field");
+const settingsGpuDevice = document.querySelector("#settings-gpu-device");
+const settingsDeviceInfo = document.querySelector("#settings-device-info");
+const settingsPromptField = document.querySelector("#settings-prompt-field");
+const settingsSystemPrompt = document.querySelector("#settings-system-prompt");
+const promptDefaultButton = document.querySelector("#prompt-default-button");
+const settingsFormError = document.querySelector("#settings-form-error");
+const settingsSaveButton = document.querySelector("#settings-save");
+const settingsContextSize = document.querySelector("#settings-context-size");
+const settingsMaxTokens = document.querySelector("#settings-max-tokens");
+const settingsThreads = document.querySelector("#settings-threads");
+const appShell = document.querySelector(".app-shell");
 const themeToggle = document.querySelector("#theme-toggle");
 const themeColor = document.querySelector("#theme-color");
 const errorBanner = document.querySelector("#error-banner");
@@ -22,17 +52,43 @@ const sidebar = document.querySelector("#history-sidebar");
 const conversationList = document.querySelector("#conversation-list");
 const sidebarNewButton = document.querySelector("#sidebar-new-button");
 const sidebarToggle = document.querySelector("#sidebar-toggle");
-const knowledgeToggle = document.querySelector("#knowledge-toggle");
+const knowledgeOpenButton = document.querySelector("#knowledge-open");
+const knowledgeDatabaseDialog = document.querySelector("#knowledge-database-dialog");
+const knowledgeDatabaseTitle = document.querySelector("#knowledge-database-title");
+const knowledgeDatabaseContent = document.querySelector("#knowledge-database-content");
+const knowledgeDatabaseToolbar = document.querySelector("#knowledge-database-toolbar");
+const knowledgeDatabaseFooter = document.querySelector("#knowledge-database-footer");
+const knowledgePreviewView = document.querySelector("#knowledge-preview-view");
+const knowledgePreviewTitle = document.querySelector("#knowledge-preview-title");
+const knowledgePreviewMeta = document.querySelector("#knowledge-preview-meta");
+const knowledgePreviewText = document.querySelector("#knowledge-preview-text");
+const knowledgePreviewBackButton = document.querySelector("#knowledge-preview-back");
 const knowledgeDialog = document.querySelector("#knowledge-dialog");
 const knowledgeForm = document.querySelector("#knowledge-form");
+const knowledgeUpload = document.querySelector("#knowledge-upload");
 const knowledgeName = document.querySelector("#knowledge-name");
 const knowledgeContent = document.querySelector("#knowledge-content");
 const knowledgeDialogTitle = document.querySelector("#knowledge-dialog-title");
 const knowledgeCharacterCount = document.querySelector("#knowledge-character-count");
 const knowledgeExpectedSize = document.querySelector("#knowledge-expected-size");
 const knowledgeSavedSize = document.querySelector("#knowledge-saved-size");
+const knowledgeEditHint = document.querySelector("#knowledge-edit-hint");
 const knowledgeFormError = document.querySelector("#knowledge-form-error");
 const knowledgeList = document.querySelector("#knowledge-list");
+const knowledgeTotalCount = document.querySelector("#knowledge-total-count");
+const knowledgeTotalSize = document.querySelector("#knowledge-total-size");
+const knowledgeDatabaseCount = document.querySelector("#knowledge-database-count");
+const knowledgeDatabaseSize = document.querySelector("#knowledge-database-size");
+const knowledgeSelectionCount = document.querySelector("#knowledge-selection-count");
+const knowledgeEmptyState = document.querySelector("#knowledge-empty-state");
+const knowledgeDatabaseError = document.querySelector("#knowledge-database-error");
+const knowledgeSearch = document.querySelector("#knowledge-search");
+const knowledgeTypeFilter = document.querySelector("#knowledge-type-filter");
+const knowledgeSort = document.querySelector("#knowledge-sort");
+const knowledgeSelectAll = document.querySelector("#knowledge-select-all");
+const knowledgeAddButton = document.querySelector("#knowledge-add-button");
+const knowledgeBackupButton = document.querySelector("#knowledge-backup");
+const knowledgeDownloadSelectedButton = document.querySelector("#knowledge-download-selected");
 const knowledgeDeleteDialog = document.querySelector("#knowledge-delete-dialog");
 const knowledgeDeleteName = document.querySelector("#knowledge-delete-name");
 const knowledgeDeleteConfirm = document.querySelector("#knowledge-delete-confirm");
@@ -48,12 +104,45 @@ let conversations = [];
 let activeConversationId = null;
 let editingKnowledgeName = null;
 let pendingKnowledgeDeleteName = null;
+let knowledgeDocuments = [];
+const selectedKnowledgeNames = new Set();
 let isChangingModel = false;
 let currentMaxTokens = 256;
+let apiToken = "";
+let apiAuthenticationPrompted = false;
 const cpuHistory = [];
 const memoryHistory = [];
+const gpuHistory = [];
+let latestResources = {};
+let resourceView = "overview";
 const THEME_KEY = "local-assistant-theme-v1";
 const TOKEN_SPEEDS_KEY = "local-assistant-token-speeds-v1";
+const SIDEBAR_COLLAPSED_KEY = "local-assistant-sidebar-collapsed-v1";
+const AGENT_SELECTION_KEY = "local-assistant-agent-selection-v1";
+
+const savedAgentId = localStorage.getItem(AGENT_SELECTION_KEY);
+if (savedAgentId && Array.from(agentSelect.options).some((option) => option.value === savedAgentId)) {
+  agentSelect.value = savedAgentId;
+}
+agentSelect.addEventListener("change", () => {
+  localStorage.setItem(AGENT_SELECTION_KEY, agentSelect.value);
+});
+
+async function apiFetch(url, options = {}) {
+  const headers = new Headers(options.headers || {});
+  if (apiToken) headers.set("Authorization", `Bearer ${apiToken}`);
+  let response = await fetch(url, { ...options, headers });
+  if (response.status === 401 && !apiAuthenticationPrompted) {
+    apiAuthenticationPrompted = true;
+    const token = window.prompt("Введите API Bearer-токен:");
+    if (token) {
+      apiToken = token;
+      headers.set("Authorization", `Bearer ${apiToken}`);
+      response = await fetch(url, { ...options, headers });
+    }
+  }
+  return response;
+}
 
 function applyTheme(theme) {
   const isDark = theme === "dark";
@@ -189,7 +278,7 @@ async function deleteConversation(id) {
 async function clearServerHistory() {
   if (!modelReady) return;
   try {
-    await fetch("/api/clear", { method: "POST" });
+    await apiFetch("/api/clear", { method: "POST" });
   } catch {
     // Локальная история браузера остаётся доступной без сервера.
   }
@@ -216,7 +305,7 @@ function readTokenSpeeds() {
 }
 
 function createResponseEstimate(prompt, modelName, maxTokens) {
-  const modelBytes = Number(modelSelect.selectedOptions[0]?.dataset.bytes) || 2_000_000_000;
+  const modelBytes = Number(settingsModelSelect.selectedOptions[0]?.dataset.bytes) || 2_000_000_000;
   const modelSizeGb = modelBytes / (1024 ** 3);
   const defaultSpeed = Math.max(0.5, Math.min(5, 2.8 / Math.sqrt(modelSizeGb)));
   const savedSpeed = Number(readTokenSpeeds()[modelName]);
@@ -306,49 +395,55 @@ function updateSendButton() {
   const generationActive = isSending || serverGenerating;
   stopButton.hidden = !generationActive;
   stopButton.disabled = !generationActive || isStopping;
-  const modelState = statusPill.dataset.state;
-  modelSelect.disabled = isSending
-    || isChangingModel
-    || modelSelect.options.length === 0
-    || modelState === "loading"
-    || modelState === "generating";
 }
 
 function renderModelOptions(models, selectedModel) {
-  const currentNames = Array.from(modelSelect.options, (option) => option.value);
+  const currentNames = Array.from(settingsModelSelect.options, (option) => option.value);
+  const currentSelection = settingsModelSelect.value;
   const nextNames = models.map((model) => model.name);
   if (currentNames.join("\0") !== nextNames.join("\0")) {
-    modelSelect.replaceChildren();
+    settingsModelSelect.replaceChildren();
     for (const model of models) {
       const option = document.createElement("option");
       option.value = model.name;
       option.dataset.bytes = String(model.bytes);
       option.textContent = `${model.name.replace(/\.gguf$/i, "").replace(/[_-]+/g, " ")} · ${formatKnowledgeSize(model.bytes)}`;
-      modelSelect.append(option);
+      settingsModelSelect.append(option);
     }
   }
-  if (!isChangingModel && nextNames.includes(selectedModel)) {
-    modelSelect.value = selectedModel;
+  const preferredSelection = settingsDialog.open ? currentSelection : selectedModel;
+  if (!isChangingModel && nextNames.includes(preferredSelection)) {
+    settingsModelSelect.value = preferredSelection;
   }
   updateSendButton();
 }
 
 function updateResourceMetrics(resources = {}) {
-  const cpu = resources.cpu_percent;
-  const memoryPercent = resources.memory_percent;
+  latestResources = resources && typeof resources === "object" ? resources : {};
+  const gpuRecords = Array.isArray(latestResources.gpu) ? latestResources.gpu : [];
+  const cpu = latestResources.cpu_percent;
+  const memoryPercent = latestResources.memory_percent;
   cpuValue.value = typeof cpu === "number" ? `${cpu}%` : "—";
   if (typeof cpu === "number") updateSparkline(cpuChart, cpuHistory, cpu);
 
-  if (typeof memoryPercent === "number") {
-    const usedGb = (resources.memory_used_mb / 1024).toFixed(1);
-    const totalGb = (resources.memory_total_mb / 1024).toFixed(1);
+  if (typeof memoryPercent === "number" && Number.isFinite(memoryPercent)) {
+    const usedGb = formatResourceSize(latestResources.memory_used_mb);
+    const totalGb = formatResourceSize(latestResources.memory_total_mb);
     memoryValue.value = `${Math.round(memoryPercent)}%`;
-    memoryValue.title = `${usedGb} из ${totalGb} ГБ`;
+    memoryValue.title = `${usedGb} из ${totalGb}`;
     updateSparkline(memoryChart, memoryHistory, memoryPercent);
   } else {
     memoryValue.value = "—";
     memoryValue.removeAttribute("title");
   }
+  const gpuLoads = gpuRecords
+    .map((gpu) => gpu.utilization_percent)
+    .filter((value) => typeof value === "number" && Number.isFinite(value));
+  if (gpuLoads.length) {
+    const averageGpuLoad = gpuLoads.reduce((total, value) => total + value, 0) / gpuLoads.length;
+    updateSparkline(null, gpuHistory, averageGpuLoad);
+  }
+  if (resourceDialog.open) renderResourceDialog();
 }
 
 function updateSparkline(chart, history, value) {
@@ -366,10 +461,178 @@ function updateSparkline(chart, history, value) {
     const [x, y] = points[0].split(",");
     points.unshift(`${Math.max(0, Number(x) - 1).toFixed(1)},${y}`);
   }
-  chart.setAttribute("points", points.join(" "));
+  if (chart) chart.setAttribute("points", points.join(" "));
 }
 
-function setStatus(status, error = "") {
+function formatResourceSize(megabytes) {
+  if (typeof megabytes !== "number" || !Number.isFinite(megabytes) || megabytes < 0) return "—";
+  return `${(megabytes / 1024).toFixed(1)} ГиБ`;
+}
+
+function formatResourcePercent(value) {
+  return typeof value === "number" && Number.isFinite(value)
+    ? `${Math.round(value)}%`
+    : "Н/Д";
+}
+
+function setResourceChartLine(line, history, visible) {
+  line.style.display = visible ? "" : "none";
+  const now = performance.now();
+  const points = history.map((sample) => {
+    const x = 54 + Math.max(0, 60_000 - (now - sample.at)) / 60_000 * 650;
+    const y = 195 - Math.max(0, Math.min(100, sample.value)) / 100 * 175;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+  line.setAttribute("points", visible ? points.join(" ") : "");
+}
+
+function appendResourceStat(label, value, detail) {
+  const card = document.createElement("article");
+  card.className = "resource-stat-card";
+  const heading = document.createElement("span");
+  heading.className = "resource-stat-label";
+  heading.textContent = label;
+  const amount = document.createElement("strong");
+  amount.className = "resource-stat-value";
+  amount.textContent = value;
+  const note = document.createElement("span");
+  note.className = "resource-stat-detail";
+  note.textContent = detail;
+  card.append(heading, amount, note);
+  resourceStatGrid.append(card);
+}
+
+function renderResourceStats() {
+  const resources = latestResources;
+  const cpu = resources.cpu_percent;
+  const cores = resources.cpu_logical_cores;
+  const memoryUsed = resources.memory_used_mb;
+  const memoryFree = resources.memory_free_mb;
+  const memoryAvailable = resources.memory_available_mb;
+  const memoryTotal = resources.memory_total_mb;
+  const gpuRecords = Array.isArray(resources.gpu) ? resources.gpu : [];
+  resourceStatGrid.replaceChildren();
+
+  if (resourceView === "overview") {
+    const cpuDetail = Number.isInteger(cores)
+      ? `${cores} логических ядер`
+      : "Количество ядер не определено";
+    appendResourceStat("CPU · загрузка", formatResourcePercent(cpu), cpuDetail);
+    appendResourceStat(
+      "RAM · используется",
+      formatResourceSize(memoryUsed),
+      `${formatResourcePercent(resources.memory_percent)} от ${formatResourceSize(memoryTotal)}`,
+    );
+    const firstGpu = gpuRecords[0];
+    const gpuLoad = firstGpu
+      ? formatResourcePercent(firstGpu.utilization_percent)
+      : "Не обнаружена";
+    const gpuDetail = firstGpu
+      ? `${gpuRecords.length} GPU · VRAM ${formatResourceSize(firstGpu.memory_used_mb)} / ${formatResourceSize(firstGpu.memory_total_mb)}`
+      : "Сведения о видеокарте недоступны";
+    appendResourceStat("GPU · загрузка", gpuLoad, gpuDetail);
+    return;
+  }
+
+  if (resourceView === "cpu") {
+    appendResourceStat(
+      "Загрузка CPU",
+      formatResourcePercent(cpu),
+      "Текущая общая загрузка процессора",
+    );
+    appendResourceStat(
+      "Свободный ресурс",
+      typeof cpu === "number" ? formatResourcePercent(100 - cpu) : "Н/Д",
+      "Неиспользуемая доля вычислительной мощности");
+    appendResourceStat("Логические ядра", Number.isInteger(cores) ? String(cores) : "Н/Д",
+      "Доступно операционной системе");
+    return;
+  }
+
+  if (resourceView === "memory") {
+    appendResourceStat("Используется", formatResourceSize(memoryUsed), `${formatResourcePercent(resources.memory_percent)} занято`);
+    appendResourceStat("Доступно", formatResourceSize(memoryAvailable), "Можно выделить приложениям без активной подкачки");
+    appendResourceStat("Свободно", formatResourceSize(memoryFree), "Незанятая физическая память");
+    appendResourceStat("Всего", formatResourceSize(memoryTotal), "Установленная оперативная память");
+    return;
+  }
+
+  if (!gpuRecords.length) {
+    appendResourceStat("GPU", "Не обнаружена", "Данные о видеокарте недоступны в этой системе");
+    return;
+  }
+  gpuRecords.forEach((gpu, index) => {
+    const name = typeof gpu.name === "string" && gpu.name.trim() ? gpu.name : `GPU ${index + 1}`;
+    appendResourceStat(`${name} · загрузка`, formatResourcePercent(gpu.utilization_percent),
+      "Утилизация графического процессора");
+    appendResourceStat(`${name} · VRAM занято`, formatResourceSize(gpu.memory_used_mb),
+      `из ${formatResourceSize(gpu.memory_total_mb)}`);
+    appendResourceStat(`${name} · VRAM свободно`, formatResourceSize(gpu.memory_free_mb),
+      "Память видеокарты, доступная для новых задач");
+    appendResourceStat(`${name} · VRAM всего`, formatResourceSize(gpu.memory_total_mb),
+      "Общий объём видеопамяти");
+  });
+}
+
+function renderResourceDialog() {
+  const views = {
+    overview: ["ОБЩИЙ ГРАФИК", "Нагрузка системы", "Загрузка CPU, использование памяти и GPU за последнюю минуту."],
+    cpu: ["ПРОЦЕССОР", "Центральный процессор", "Текущая загрузка и доступная вычислительная мощность."],
+    memory: ["ОПЕРАТИВНАЯ ПАМЯТЬ", "Использование памяти", "Занятая, свободная и доступная RAM."],
+    gpu: ["ВИДЕОКАРТА", "Графический процессор", "Загрузка GPU и использование видеопамяти (VRAM)."],
+  };
+  const [eyebrow, title, description] = views[resourceView] || views.overview;
+  resourceViewEyebrow.textContent = eyebrow;
+  resourceViewTitle.textContent = title;
+  resourceViewDescription.textContent = description;
+  resourceLastUpdated.textContent = `Обновлено ${new Date().toLocaleTimeString("ru-RU")}`;
+  for (const button of resourceDialog.querySelectorAll("[data-resource-view]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.resourceView === resourceView));
+  }
+
+  const overview = resourceView === "overview";
+  setResourceChartLine(resourceChartCpu, cpuHistory, overview || resourceView === "cpu");
+  setResourceChartLine(resourceChartMemory, memoryHistory, overview || resourceView === "memory");
+  setResourceChartLine(resourceChartGpu, gpuHistory, overview || resourceView === "gpu");
+  for (const legend of resourceDialog.querySelectorAll("[data-series-legend]")) {
+    legend.hidden = !overview && legend.dataset.seriesLegend !== resourceView;
+  }
+  renderResourceStats();
+
+  const gpuRecords = Array.isArray(latestResources.gpu) ? latestResources.gpu : [];
+  if (!gpuRecords.length) {
+    resourceDataNote.textContent = resourceView === "gpu"
+      ? "GPU не обнаружена или драйвер не предоставляет метрики."
+      : overview
+        ? "GPU не обнаружена; график показывает доступные показатели CPU и RAM."
+        : "Системные показатели обновляются автоматически; история графика хранится за последнюю минуту.";
+  } else if (gpuRecords.every((gpu) => typeof gpu.utilization_percent !== "number")) {
+    resourceDataNote.textContent = "Драйвер сообщает VRAM, но не процент загрузки GPU.";
+  } else {
+    resourceDataNote.textContent = "Системные показатели обновляются автоматически; история графика хранится за последнюю минуту.";
+  }
+}
+
+function openResourceDialog(view = "overview") {
+  resourceView = view;
+  if (!resourceDialog.open) resourceDialog.showModal();
+  renderResourceDialog();
+}
+
+resourceChartButton.addEventListener("click", (event) => {
+  const target = event.target.closest("[data-resource-target]");
+  openResourceDialog(target?.dataset.resourceTarget || "overview");
+});
+resourceDetailsButton.addEventListener("click", () => openResourceDialog());
+resourceDialog.querySelector("#resource-close").addEventListener("click", () => resourceDialog.close());
+resourceDialog.addEventListener("click", (event) => {
+  if (event.target === resourceDialog) resourceDialog.close();
+});
+for (const button of resourceDialog.querySelectorAll("[data-resource-view]")) {
+  button.addEventListener("click", () => openResourceDialog(button.dataset.resourceView));
+}
+
+function setStatus(status, error = "", loadingSeconds = 0) {
   statusPill.dataset.state = status;
   modelReady = status === "ready";
   serverGenerating = status === "generating";
@@ -383,14 +646,16 @@ function setStatus(status, error = "") {
   } else if (status === "generating") {
     statusLabel.textContent = "Готовит ответ";
   } else {
-    statusLabel.textContent = "Загрузка модели";
+    statusLabel.textContent = loadingSeconds > 0
+      ? `Загрузка модели · ${formatMinutesSeconds(loadingSeconds)}`
+      : "Загрузка модели";
   }
   updateSendButton();
 }
 
 async function refreshStatus() {
   try {
-    const response = await fetch("/api/status", { cache: "no-store" });
+    const response = await apiFetch("/api/status", { cache: "no-store" });
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error || "Не удалось получить состояние модели.");
     currentMaxTokens = Number.isSafeInteger(payload.max_tokens) && payload.max_tokens > 0
@@ -398,7 +663,11 @@ async function refreshStatus() {
       : currentMaxTokens;
     renderModelOptions(payload.models || [], payload.model || "");
     updateResourceMetrics(payload.resources);
-    setStatus(payload.generating ? "generating" : payload.status, payload.error);
+    setStatus(
+      payload.generating ? "generating" : payload.status,
+      payload.error,
+      payload.loading_seconds,
+    );
     if (payload.generating && !isSending) {
       statusLabel.textContent = "Готовит ответ";
     }
@@ -408,31 +677,266 @@ async function refreshStatus() {
   }
 }
 
-modelSelect.addEventListener("change", async () => {
-  const name = modelSelect.value;
-  if (!name || isChangingModel) return;
-  isChangingModel = true;
-  updateSendButton();
-  try {
-    const response = await fetch("/api/model", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name }),
-    });
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error || "Не удалось переключить модель.");
-  } catch (error) {
-    showError(error.message);
-  } finally {
-    isChangingModel = false;
-    await refreshStatus();
-  }
-});
-
 function scrollToLatest() {
   window.requestAnimationFrame(() => {
     window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" });
   });
+}
+
+function appendInlineMarkdown(parent, text) {
+  const pattern = /(?<citation>\[([^\],\n]+?\.(?:txt|md|csv|json|docx|xlsx)(?:,\s*лист\s+\d+)?)\])|(?<link>\[([^\]]+)\]\((https?:\/\/[^\s)]+)\))|(?<strong>\*\*([^*]+)\*\*|__([^_]+)__)|(?<code>`([^`\n]+)`)|(?<emphasis>\*([^*\n]+)\*|_([^_\n]+)_)/gi;
+  let offset = 0;
+  for (const match of text.matchAll(pattern)) {
+    const index = match.index ?? 0;
+    if (index > offset) parent.append(document.createTextNode(text.slice(offset, index)));
+
+    let node;
+    const groups = match.groups;
+    if (groups.citation !== undefined) {
+      const citation = groups.citation.slice(1, -1);
+      const citationParts = citation.match(
+        /^(.+\.(?:txt|md|csv|json|docx|xlsx))(?:,\s*лист\s+(\d+))?$/i,
+      );
+      if (citationParts) {
+        node = document.createElement("button");
+        node.type = "button";
+        node.className = "document-citation";
+        node.textContent = citation;
+        node.title = `Открыть предпросмотр: ${citation}`;
+        node.addEventListener("click", () => {
+          void openKnowledgePreview(citationParts[1], citationParts[2] || null);
+        });
+      } else {
+        node = document.createTextNode(match[0]);
+      }
+    } else if (groups.link !== undefined) {
+      try {
+        const url = new URL(groups.link.match(/\]\(([^)]+)\)$/)[1]);
+        if (url.protocol !== "http:" && url.protocol !== "https:") {
+          throw new TypeError("Unsupported link protocol");
+        }
+        node = document.createElement("a");
+        node.href = url.href;
+        node.target = "_blank";
+        node.rel = "noopener noreferrer";
+        node.textContent = groups.link.match(/^\[([^\]]+)\]/)[1];
+      } catch {
+        node = document.createTextNode(match[0]);
+      }
+    } else if (groups.strong !== undefined) {
+      node = document.createElement("strong");
+      node.textContent = groups.strong.slice(2, -2);
+    } else if (groups.code !== undefined) {
+      node = document.createElement("code");
+      node.className = "inline-code";
+      node.textContent = groups.code.slice(1, -1);
+    } else {
+      node = document.createElement("em");
+      node.textContent = groups.emphasis.slice(1, -1);
+    }
+    parent.append(node);
+    offset = index + match[0].length;
+  }
+  if (offset < text.length) parent.append(document.createTextNode(text.slice(offset)));
+}
+
+function splitMarkdownTableRow(line) {
+  return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim());
+}
+
+function isMarkdownTableSeparator(line) {
+  return /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line);
+}
+
+function renderMarkdownBlocks(parent, lines) {
+  let index = 0;
+  while (index < lines.length) {
+    const line = lines[index];
+    if (!line.trim()) {
+      index += 1;
+      continue;
+    }
+
+    const fence = line.match(/^\s*```([\w+-]*)\s*$/);
+    if (fence) {
+      const codeLines = [];
+      index += 1;
+      while (index < lines.length && !/^\s*```\s*$/.test(lines[index])) {
+        codeLines.push(lines[index]);
+        index += 1;
+      }
+      if (index < lines.length) index += 1;
+
+      const wrapper = document.createElement("div");
+      wrapper.className = "code-block-wrapper";
+      const header = document.createElement("div");
+      header.className = "code-block-header";
+      const language = document.createElement("span");
+      language.className = "code-lang";
+      language.textContent = fence[1] || "CODE";
+      const copyButton = document.createElement("button");
+      copyButton.type = "button";
+      copyButton.className = "code-copy-btn";
+      copyButton.textContent = "Копировать";
+      const pre = document.createElement("pre");
+      const code = document.createElement("code");
+      code.textContent = codeLines.join("\n");
+      copyButton.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(code.textContent || "");
+          copyButton.textContent = "Скопировано";
+          copyButton.classList.add("copied");
+          window.setTimeout(() => {
+            copyButton.textContent = "Копировать";
+            copyButton.classList.remove("copied");
+          }, 1200);
+        } catch {
+          copyButton.textContent = "Не удалось скопировать";
+        }
+      });
+      pre.append(code);
+      header.append(language, copyButton);
+      wrapper.append(header, pre);
+      parent.append(wrapper);
+      continue;
+    }
+
+    const heading = line.match(/^\s{0,3}(#{1,4})\s+(.+?)\s*#*\s*$/);
+    if (heading) {
+      const element = document.createElement(`h${heading[1].length}`);
+      appendInlineMarkdown(element, heading[2]);
+      parent.append(element);
+      index += 1;
+      continue;
+    }
+
+    if (/^\s{0,3}(?:-{3,}|_{3,}|\*{3,})\s*$/.test(line)) {
+      parent.append(document.createElement("hr"));
+      index += 1;
+      continue;
+    }
+
+    if (line.includes("|") && index + 1 < lines.length && isMarkdownTableSeparator(lines[index + 1])) {
+      const headerCells = splitMarkdownTableRow(line);
+      const table = document.createElement("table");
+      const thead = document.createElement("thead");
+      const headerRow = document.createElement("tr");
+      for (const cell of headerCells) {
+        const th = document.createElement("th");
+        appendInlineMarkdown(th, cell);
+        headerRow.append(th);
+      }
+      thead.append(headerRow);
+      table.append(thead);
+      index += 2;
+      const tbody = document.createElement("tbody");
+      while (index < lines.length && lines[index].includes("|") && lines[index].trim()) {
+        const cells = splitMarkdownTableRow(lines[index]);
+        const row = document.createElement("tr");
+        headerCells.forEach((_, cellIndex) => {
+          const td = document.createElement("td");
+          appendInlineMarkdown(td, cells[cellIndex] || "");
+          row.append(td);
+        });
+        tbody.append(row);
+        index += 1;
+      }
+      table.append(tbody);
+      const tableWrapper = document.createElement("div");
+      tableWrapper.className = "markdown-table-wrap";
+      tableWrapper.append(table);
+      parent.append(tableWrapper);
+      continue;
+    }
+
+    if (/^\s*>\s?/.test(line)) {
+      const quoteLines = [];
+      while (index < lines.length && /^\s*>\s?/.test(lines[index])) {
+        quoteLines.push(lines[index].replace(/^\s*>\s?/, ""));
+        index += 1;
+      }
+      const quote = document.createElement("blockquote");
+      renderMarkdownBlocks(quote, quoteLines);
+      parent.append(quote);
+      continue;
+    }
+
+    const listItem = line.match(/^\s*(?:([-+*])|(\d+)[.)])\s+(.+)$/);
+    if (listItem) {
+      const ordered = listItem[2] !== undefined;
+      const list = document.createElement(ordered ? "ol" : "ul");
+      while (index < lines.length) {
+        const item = lines[index].match(/^\s*(?:([-+*])|(\d+)[.)])\s+(.+)$/);
+        if (!item || (item[2] !== undefined) !== ordered) break;
+        const li = document.createElement("li");
+        appendInlineMarkdown(li, item[3]);
+        list.append(li);
+        index += 1;
+      }
+      parent.append(list);
+      continue;
+    }
+
+    const paragraph = [];
+    while (index < lines.length && lines[index].trim()) {
+      if (
+        paragraph.length
+        && (/^\s{0,3}#{1,4}\s/.test(lines[index])
+          || /^\s*```/.test(lines[index])
+          || /^\s*>\s?/.test(lines[index])
+          || /^\s*(?:[-+*]|\d+[.)])\s+/.test(lines[index])
+          || /^\s{0,3}(?:-{3,}|_{3,}|\*{3,})\s*$/.test(lines[index]))
+      ) break;
+      paragraph.push(lines[index].trim());
+      index += 1;
+    }
+    const p = document.createElement("p");
+    appendInlineMarkdown(p, paragraph.join(" "));
+    parent.append(p);
+  }
+}
+
+function renderAssistantMarkdown(element, text) {
+  element.className = "message-text markdown-body";
+  element.replaceChildren();
+  const hiddenThought = /<think\b[^>]*>[\s\S]*?<\/think\s*>/gi;
+  const hadHiddenThought = hiddenThought.test(text);
+  const visibleText = text.replace(hiddenThought, "").trim();
+  if (hadHiddenThought) {
+    const details = document.createElement("details");
+    details.className = "reasoning-spoiler";
+    const summary = document.createElement("summary");
+    summary.textContent = "Ход рассуждений";
+    const notice = document.createElement("p");
+    notice.textContent = "Внутренняя цепочка рассуждений не отображается; ниже приведён структурированный вывод.";
+    details.append(summary, notice);
+    element.append(details);
+  }
+  renderMarkdownBlocks(element, visibleText.replace(/\r\n?/g, "\n").split("\n"));
+}
+
+function appendGeneratedFileButton(parent, artifact) {
+  const filename = typeof artifact?.filename === "string" ? artifact.filename : "";
+  if (!/^generated-[a-f0-9]{32}\.docx$/.test(filename)) return;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "generated-docx-button";
+  button.textContent = "Скачать инструкцию (.docx)";
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      await downloadFromApi(
+        `/api/files/generated/${encodeURIComponent(filename)}`,
+        { cache: "no-store" },
+        "instruction.docx",
+      );
+    } catch (error) {
+      showError(error.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  parent.append(button);
 }
 
 function addMessage(role, text = "", options = {}) {
@@ -452,7 +956,22 @@ function addMessage(role, text = "", options = {}) {
   content.className = "message-content";
   const label = document.createElement("p");
   label.className = "message-label";
-  label.textContent = role === "user" ? "Вы" : "Ассистент";
+  const labelName = document.createElement("span");
+  labelName.textContent = role === "user" ? "Вы" : "Ассистент";
+  label.append(labelName);
+  if (role === "user" && options.timestamp) {
+    const time = new Date(options.timestamp);
+    if (!Number.isNaN(time.getTime())) {
+      const timeLabel = document.createElement("time");
+      timeLabel.className = "message-time";
+      timeLabel.dateTime = time.toISOString();
+      timeLabel.textContent = new Intl.DateTimeFormat("ru-RU", {
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(time);
+      label.append(timeLabel);
+    }
+  }
   const body = document.createElement("div");
   body.className = "message-text";
   if (options.typing) {
@@ -462,9 +981,16 @@ function addMessage(role, text = "", options = {}) {
     for (let i = 0; i < 3; i += 1) indicator.append(document.createElement("i"));
     body.append(indicator);
   } else {
-    body.textContent = text;
+    if (role === "assistant" && !options.error) {
+      renderAssistantMarkdown(body, text);
+    } else {
+      body.textContent = text;
+    }
   }
   content.append(label, body);
+  if (role === "assistant" && options.artifact) {
+    appendGeneratedFileButton(content, options.artifact);
+  }
   row.append(content);
   messages.append(row);
   scrollToLatest();
@@ -479,18 +1005,68 @@ function appendResponseDuration(content, startedAt) {
   content.append(duration);
 }
 
+function completeAssistantResponse(
+  answer,
+  conversation,
+  estimate,
+  finalText,
+  artifact = null,
+) {
+  if (!finalText.trim()) throw new Error("Модель завершила ответ без текста.");
+  renderAssistantMarkdown(answer.body, finalText);
+  if (artifact) appendGeneratedFileButton(answer.content, artifact);
+  saveObservedTokenSpeed(estimate, finalText, performance.now());
+  appendResponseDuration(answer.content, estimate.startedAt);
+  if (conversation) {
+    conversation.messages.push({
+      role: "assistant",
+      content: finalText,
+      ...(artifact ? { artifact } : {}),
+    });
+    saveConversations();
+    renderConversationList();
+  }
+  scrollToLatest();
+}
+
+async function recoverCompletedTurn(turnId, signal) {
+  const deadline = Date.now() + 5 * 60 * 1000;
+  while (Date.now() < deadline) {
+    const response = await apiFetch(`/api/turn/${encodeURIComponent(turnId)}`, {
+      cache: "no-store",
+      signal,
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || "Не удалось восстановить ответ.");
+    if (payload.status === "completed" && typeof payload.answer === "string") {
+      return {
+        answer: payload.answer,
+        artifact: payload.artifact || null,
+      };
+    }
+    if (payload.status !== "generating") {
+      throw new Error(payload.error || "Не удалось получить полный ответ.");
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, 500));
+  }
+  throw new Error("Ожидание завершения ответа истекло.");
+}
+
 function appendHistory(items) {
   if (!Array.isArray(items) || items.length === 0) return;
   welcome.hidden = true;
   for (const message of items) {
     if (!message || !["user", "assistant"].includes(message.role)) continue;
-    addMessage(message.role, String(message.content || ""));
+    addMessage(message.role, String(message.content || ""), {
+      timestamp: message.timestamp,
+      artifact: message.artifact,
+    });
   }
 }
 
 async function loadHistory() {
   try {
-    const response = await fetch("/api/history", { cache: "no-store" });
+    const response = await apiFetch("/api/history", { cache: "no-store" });
     if (!response.ok) return;
     const payload = await response.json();
     appendHistory(payload.messages);
@@ -504,16 +1080,21 @@ async function sendMessage(message) {
   hideError();
   isSending = true;
   updateSendButton();
-  addMessage("user", message);
+  const sentAt = new Date().toISOString();
+  addMessage("user", message, { timestamp: sentAt });
   const conversation = activeConversation();
   if (conversation) {
-    conversation.messages.push({ role: "user", content: message });
+    conversation.messages.push({ role: "user", content: message, timestamp: sentAt });
     saveConversations();
     renderConversationList();
   }
   const answer = addMessage("assistant", "", { typing: true });
   const controller = new AbortController();
-  const estimate = createResponseEstimate(message, modelSelect.value, currentMaxTokens);
+  const turnId = crypto.randomUUID();
+  const estimate = createResponseEstimate(message, settingsModelSelect.value, currentMaxTokens);
+  let streamOpened = false;
+  let recoveringResponse = false;
+  let generatedArtifact = null;
   activeAbortController = controller;
   let answerText = "";
   setStatus("generating");
@@ -523,12 +1104,16 @@ async function sendMessage(message) {
   }, 1000);
 
   try {
-    const response = await fetch("/api/chat", {
+    const response = await apiFetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         message,
-        history: conversation ? conversation.messages : [],
+        turn_id: turnId,
+        history: conversation
+          ? conversation.messages.map(({ role, content }) => ({ role, content }))
+          : [],
+        agent_id: agentSelect.value,
         deep_thinking: deepThinkingToggle.checked,
         show_reasoning_summary: deepThinkingToggle.checked && reasoningSummaryToggle.checked,
       }),
@@ -539,11 +1124,14 @@ async function sendMessage(message) {
       throw new Error(payload.error || `Ошибка запроса (${response.status}).`);
     }
     if (!response.body) throw new Error("Браузер не поддерживает потоковый ответ.");
+    streamOpened = true;
 
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
     let finished = false;
+    let receivedDone = false;
+    let receivedError = false;
 
     while (!finished) {
       const { value, done } = await reader.read();
@@ -563,31 +1151,52 @@ async function sendMessage(message) {
           answerText += event.text;
           estimate.outputText += event.text;
         } else if (event.type === "error") {
+          receivedError = true;
           answer.row.classList.add("error");
           answer.body.textContent = event.error;
           showError(`Не удалось получить полный ответ: ${event.error}`);
           finished = true;
           break;
         } else if (event.type === "done") {
-          answer.body.className = "message-text";
-          const finalText = answerText || "Модель завершила ответ без текста.";
-          answer.body.textContent = finalText;
-          saveObservedTokenSpeed(estimate, finalText, performance.now());
-          appendResponseDuration(answer.content, estimate.startedAt);
-          if (conversation) {
-            conversation.messages.push({ role: "assistant", content: finalText });
-            saveConversations();
-            renderConversationList();
+          receivedDone = true;
+          if (event.status && event.status !== "completed") {
+            receivedError = true;
+            const wasCancelled = event.status === "cancelled";
+            const message = event.error || (
+              wasCancelled ? "Ответ остановлен." : "Ответ завершился с ошибкой."
+            );
+            answer.row.classList.add(wasCancelled ? "cancelled" : "error");
+            answer.body.textContent = message;
+            if (!wasCancelled) showError(`Не удалось получить полный ответ: ${message}`);
           }
-          scrollToLatest();
           finished = true;
           break;
+        } else if (event.type === "file") {
+          generatedArtifact = {
+            filename: event.filename,
+            url: event.url,
+          };
+        } else if (event.type === "artifact_error") {
+          showError(event.error || "Не удалось создать файл DOCX.");
         }
       }
       if (done) break;
     }
-    if (!answerText && !answer.body.textContent) {
-      answer.body.textContent = "Модель завершила ответ без текста.";
+    if (!receivedError) {
+      if (!receivedDone || !answerText.trim()) {
+        recoveringResponse = true;
+        const recoveredTurn = await recoverCompletedTurn(turnId, controller.signal);
+        answerText = recoveredTurn.answer;
+        generatedArtifact = recoveredTurn.artifact;
+      }
+      estimate.outputText = answerText;
+      completeAssistantResponse(
+        answer,
+        conversation,
+        estimate,
+        answerText,
+        generatedArtifact,
+      );
     }
   } catch (error) {
     if (error.name === "AbortError") {
@@ -595,6 +1204,22 @@ async function sendMessage(message) {
       answer.body.textContent = answerText
         ? `${answerText}\n\nОтвет остановлен.`
         : "Ответ остановлен.";
+    } else if (streamOpened && !recoveringResponse) {
+      try {
+        const recoveredTurn = await recoverCompletedTurn(turnId, controller.signal);
+        estimate.outputText = recoveredTurn.answer;
+        completeAssistantResponse(
+          answer,
+          conversation,
+          estimate,
+          recoveredTurn.answer,
+          recoveredTurn.artifact,
+        );
+      } catch (recoveryError) {
+        answer.row.classList.add("error");
+        answer.body.textContent = `Не удалось получить полный ответ: ${recoveryError.message}`;
+        showError(answer.body.textContent);
+      }
     } else {
       answer.row.classList.add("error");
       answer.body.textContent = error.message;
@@ -621,7 +1246,7 @@ stopButton.addEventListener("click", async () => {
   isStopping = true;
   updateSendButton();
   try {
-    const response = await fetch("/api/stop", { method: "POST" });
+    const response = await apiFetch("/api/stop", { method: "POST" });
     if (response.ok) {
       controller?.abort();
     } else if (response.status !== 409) {
@@ -666,22 +1291,168 @@ form.addEventListener("submit", (event) => {
   sendMessage(message);
 });
 
-clearButton.addEventListener("click", async () => {
-  if (!modelReady || isSending) {
-    showError("Дождитесь готовности модели и завершения текущего ответа.");
-    return;
-  }
+function setSettingsError(message) {
+  settingsFormError.textContent = message;
+  settingsFormError.hidden = !message;
+}
+
+function updateTemperatureLabel() {
+  settingsTemperatureValue.value = Number(settingsTemperature.value).toFixed(2);
+}
+
+function updateGpuControls() {
+  settingsGpuField.hidden = settingsDeviceMode.value !== "gpu";
+}
+
+async function openSettings() {
+  setSettingsError("");
   try {
-    await createConversation(true);
-    const response = await fetch("/api/clear", { method: "POST" });
+    const response = await apiFetch("/api/settings", { cache: "no-store" });
     const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error || "Не удалось очистить диалог.");
-    messages.replaceChildren(welcome);
-    welcome.hidden = false;
-    hideError();
-    input.focus();
+    if (!response.ok) throw new Error(payload.error || "Не удалось загрузить настройки.");
+
+    renderModelOptions(payload.models || [], payload.model || "");
+    settingsContextSize.value = String(payload.context_size);
+    settingsMaxTokens.value = String(payload.max_tokens);
+    settingsThreads.value = String(payload.threads);
+    settingsTemperature.value = String(payload.temperature);
+    settingsSystemPrompt.value = payload.system_prompt || "";
+    updateTemperatureLabel();
+
+    settingsGpuDevice.replaceChildren();
+    for (const device of payload.devices || []) {
+      const option = document.createElement("option");
+      option.value = device.id;
+      const total = Number(device.memory_total_mb);
+      const free = Number(device.memory_free_mb);
+      const vram = total > 0
+        ? ` · VRAM ${(free / 1024).toFixed(1)}/${(total / 1024).toFixed(1)} ГБ`
+        : " · VRAM неизвестна";
+      option.textContent = `${device.name}${vram}`;
+      settingsGpuDevice.append(option);
+    }
+    const gpuOption = settingsDeviceMode.querySelector('option[value="gpu"]');
+    gpuOption.disabled = settingsGpuDevice.options.length === 0;
+    settingsDeviceInfo.textContent = settingsGpuDevice.options.length
+      ? "Список включает только устройства, доступные текущей сборке llama.cpp."
+      : "GPU недоступна в текущей сборке llama.cpp. Используйте AUTO или CPU.";
+    settingsDeviceMode.value = payload.device_mode || "auto";
+    if (settingsDeviceMode.value === "gpu" && !settingsGpuDevice.options.length) {
+      settingsDeviceMode.value = "auto";
+    }
+    if (payload.device_id && Array.from(settingsGpuDevice.options).some((item) => item.value === payload.device_id)) {
+      settingsGpuDevice.value = payload.device_id;
+    }
+    updateGpuControls();
+    settingsDialog.showModal();
   } catch (error) {
     showError(error.message);
+  }
+}
+
+settingsButton.addEventListener("click", openSettings);
+settingsTemperature.addEventListener("input", updateTemperatureLabel);
+settingsDeviceMode.addEventListener("change", updateGpuControls);
+const settingsInfoButtons = document.querySelectorAll(".settings-info-button");
+
+function closeSettingsTooltips() {
+  for (const button of settingsInfoButtons) {
+    const tooltip = document.getElementById(button.getAttribute("aria-describedby"));
+    if (tooltip?.matches(":popover-open")) tooltip.hidePopover();
+  }
+}
+
+for (const button of settingsInfoButtons) {
+  const tooltip = document.getElementById(button.getAttribute("aria-describedby"));
+  if (!tooltip || typeof tooltip.showPopover !== "function") continue;
+
+  const showTooltip = () => {
+    if (!settingsDialog.open) return;
+    if (!tooltip.matches(":popover-open")) tooltip.showPopover();
+    const trigger = button.getBoundingClientRect();
+    const popup = tooltip.getBoundingClientRect();
+    const left = Math.min(
+      Math.max(8, trigger.left),
+      Math.max(8, window.innerWidth - popup.width - 8),
+    );
+    const above = trigger.top - popup.height - 8;
+    const top = above >= 8
+      ? above
+      : Math.min(trigger.bottom + 8, window.innerHeight - popup.height - 8);
+    tooltip.style.left = `${left}px`;
+    tooltip.style.top = `${Math.max(8, top)}px`;
+  };
+  const hideTooltip = () => {
+    if (button.matches(":hover, :focus-visible")) return;
+    if (tooltip.matches(":popover-open")) tooltip.hidePopover();
+  };
+
+  button.addEventListener("pointerenter", showTooltip);
+  button.addEventListener("pointerleave", hideTooltip);
+  button.addEventListener("focus", showTooltip);
+  button.addEventListener("blur", hideTooltip);
+}
+
+settingsDialog.addEventListener("close", closeSettingsTooltips);
+settingsDialog.addEventListener("scroll", closeSettingsTooltips, { passive: true });
+document.querySelector("#prompt-edit-button").addEventListener("click", (event) => {
+  const button = event.currentTarget;
+  const expanded = button.getAttribute("aria-expanded") === "true";
+  button.setAttribute("aria-expanded", String(!expanded));
+  button.textContent = expanded ? "Редактировать промпт" : "Скрыть промпт";
+  settingsPromptField.hidden = expanded;
+});
+promptDefaultButton.addEventListener("click", async () => {
+  promptDefaultButton.disabled = true;
+  setSettingsError("");
+  try {
+    const response = await apiFetch("/api/settings/default-prompt", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || "Не удалось восстановить промпт.");
+    settingsSystemPrompt.value = payload.system_prompt;
+  } catch (error) {
+    setSettingsError(error.message);
+  } finally {
+    promptDefaultButton.disabled = false;
+  }
+});
+document.querySelector("#settings-close").addEventListener("click", () => settingsDialog.close());
+document.querySelector("#settings-cancel").addEventListener("click", () => settingsDialog.close());
+settingsForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  setSettingsError("");
+  isChangingModel = true;
+  settingsSaveButton.disabled = true;
+  try {
+    const contextSize = Number(settingsContextSize.value);
+    const response = await apiFetch("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: settingsModelSelect.value,
+        context_size: contextSize,
+        max_tokens: Number(settingsMaxTokens.value),
+        threads: Number(settingsThreads.value),
+        temperature: Number(settingsTemperature.value),
+        system_prompt: settingsSystemPrompt.value,
+        device_mode: settingsDeviceMode.value,
+        device_id: settingsDeviceMode.value === "gpu" ? settingsGpuDevice.value : null,
+      }),
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || "Не удалось сохранить настройки.");
+    settingsDialog.close();
+    hideError();
+    await refreshStatus();
+  } catch (error) {
+    setSettingsError(error.message);
+  } finally {
+    isChangingModel = false;
+    settingsSaveButton.disabled = false;
   }
 });
 
@@ -704,10 +1475,37 @@ function formatKnowledgeSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} МБ`;
 }
 
+function formatKnowledgeCount(count) {
+  const lastTwo = count % 100;
+  const last = count % 10;
+  const word = lastTwo >= 11 && lastTwo <= 14
+    ? "файлов"
+    : last === 1
+      ? "файл"
+      : last >= 2 && last <= 4
+        ? "файла"
+        : "файлов";
+  return `${count} ${word}`;
+}
+
+function formatKnowledgeDate(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return new Intl.DateTimeFormat("ru-RU", {
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(date);
+}
+
 function updateKnowledgeStats() {
   const content = knowledgeContent.value;
   knowledgeCharacterCount.value = String(Array.from(content).length);
   knowledgeExpectedSize.value = formatKnowledgeSize(new TextEncoder().encode(content).length);
+}
+
+function setKnowledgeDatabaseError(message) {
+  knowledgeDatabaseError.textContent = message;
+  knowledgeDatabaseError.hidden = !message;
 }
 
 async function openKnowledgeEditor(documentInfo = null) {
@@ -715,12 +1513,16 @@ async function openKnowledgeEditor(documentInfo = null) {
   knowledgeFormError.textContent = "";
   knowledgeFormError.hidden = true;
   editingKnowledgeName = null;
+  knowledgeUpload.disabled = Boolean(documentInfo);
   knowledgeSavedSize.value = "—";
   knowledgeDialogTitle.textContent = documentInfo ? "Редактировать базу" : "Новая база";
+  knowledgeEditHint.textContent = documentInfo && ["DOCX", "XLSX"].includes(documentInfo.type)
+    ? "Изменения сохраняются в текстовом индексе; скачиваемый оригинал DOCX/XLSX остается без изменений."
+    : "Изменения сохраняются в текстовом файле базы.";
 
   if (documentInfo) {
     try {
-      const response = await fetch("/api/knowledge/read", {
+      const response = await apiFetch("/api/knowledge/read", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: documentInfo.name }),
@@ -740,65 +1542,267 @@ async function openKnowledgeEditor(documentInfo = null) {
   updateKnowledgeStats();
   knowledgeDialog.showModal();
   knowledgeName.focus();
-  knowledgeToggle.setAttribute("aria-expanded", "true");
+  knowledgeAddButton.setAttribute("aria-expanded", "true");
+}
+
+function visibleKnowledgeDocuments() {
+  const query = knowledgeSearch.value.trim().toLocaleLowerCase("ru-RU");
+  const type = knowledgeTypeFilter.value;
+  const visible = knowledgeDocuments.filter((documentInfo) => {
+    const name = String(documentInfo.display_name || documentInfo.name).toLocaleLowerCase("ru-RU");
+    return (!query || name.includes(query))
+      && (type === "all" || documentInfo.type === type);
+  });
+  const comparators = {
+    "name-asc": (left, right) => String(left.display_name).localeCompare(String(right.display_name), "ru"),
+    "name-desc": (left, right) => String(right.display_name).localeCompare(String(left.display_name), "ru"),
+    "date-desc": (left, right) => Date.parse(right.added_at) - Date.parse(left.added_at),
+    "date-asc": (left, right) => Date.parse(left.added_at) - Date.parse(right.added_at),
+    "size-desc": (left, right) => right.bytes - left.bytes,
+    "size-asc": (left, right) => left.bytes - right.bytes,
+  };
+  visible.sort(comparators[knowledgeSort.value] || comparators["name-asc"]);
+  return visible;
+}
+
+function renderKnowledgeSelection(visibleDocuments = visibleKnowledgeDocuments()) {
+  const selectedCount = selectedKnowledgeNames.size;
+  knowledgeSelectionCount.textContent = `Выбрано: ${selectedCount}`;
+  knowledgeDownloadSelectedButton.disabled = selectedCount === 0;
+  const selectedVisible = visibleDocuments.filter((documentInfo) => (
+    selectedKnowledgeNames.has(documentInfo.name)
+  )).length;
+  knowledgeSelectAll.checked = visibleDocuments.length > 0
+    && selectedVisible === visibleDocuments.length;
+  knowledgeSelectAll.indeterminate = selectedVisible > 0
+    && selectedVisible < visibleDocuments.length;
+}
+
+function renderKnowledgeList() {
+  const visibleDocuments = visibleKnowledgeDocuments();
+  knowledgeList.replaceChildren();
+  knowledgeEmptyState.hidden = visibleDocuments.length > 0;
+
+  for (const documentInfo of visibleDocuments) {
+    const row = document.createElement("tr");
+    const selectionCell = document.createElement("td");
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.className = "knowledge-row-checkbox";
+    checkbox.checked = selectedKnowledgeNames.has(documentInfo.name);
+    checkbox.setAttribute("aria-label", `Выбрать ${documentInfo.display_name}`);
+    checkbox.addEventListener("change", () => {
+      if (checkbox.checked) selectedKnowledgeNames.add(documentInfo.name);
+      else selectedKnowledgeNames.delete(documentInfo.name);
+      renderKnowledgeSelection(visibleDocuments);
+    });
+    selectionCell.append(checkbox);
+
+    const nameCell = document.createElement("td");
+    nameCell.className = "knowledge-table-name";
+    const name = document.createElement("strong");
+    name.textContent = documentInfo.display_name || documentInfo.name;
+    const sizeDetails = document.createElement("small");
+    sizeDetails.textContent = documentInfo.source_bytes !== documentInfo.indexed_bytes
+      ? `Оригинал ${formatKnowledgeSize(documentInfo.source_bytes)} · индекс ${formatKnowledgeSize(documentInfo.indexed_bytes)}`
+      : "Файл и индекс";
+    nameCell.append(name, sizeDetails);
+
+    const typeCell = document.createElement("td");
+    const typeBadge = document.createElement("span");
+    typeBadge.className = "knowledge-type-badge";
+    typeBadge.textContent = documentInfo.type || "—";
+    typeCell.append(typeBadge);
+
+    const sizeCell = document.createElement("td");
+    sizeCell.textContent = formatKnowledgeSize(documentInfo.bytes);
+    sizeCell.className = "knowledge-table-size";
+
+    const dateCell = document.createElement("td");
+    const date = document.createElement("time");
+    date.dateTime = documentInfo.added_at || "";
+    date.textContent = formatKnowledgeDate(documentInfo.added_at);
+    dateCell.append(date);
+
+    const actionsCell = document.createElement("td");
+    actionsCell.className = "knowledge-table-actions";
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "knowledge-edit";
+    edit.title = "Редактировать данные";
+    edit.setAttribute("aria-label", `Редактировать ${documentInfo.display_name}`);
+    edit.textContent = "✎";
+    edit.addEventListener("click", () => openKnowledgeEditor(documentInfo));
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "knowledge-delete";
+    remove.title = "Удалить файл";
+    remove.setAttribute("aria-label", `Удалить ${documentInfo.display_name}`);
+    remove.textContent = "×";
+    remove.addEventListener("click", () => {
+      pendingKnowledgeDeleteName = documentInfo.name;
+      knowledgeDeleteName.textContent = documentInfo.display_name || documentInfo.name;
+      knowledgeDeleteDialog.showModal();
+    });
+    actionsCell.append(edit, remove);
+    row.append(selectionCell, nameCell, typeCell, sizeCell, dateCell, actionsCell);
+    knowledgeList.append(row);
+  }
+  renderKnowledgeSelection(visibleDocuments);
+}
+
+function renderKnowledgeTypeFilter() {
+  const selectedType = knowledgeTypeFilter.value;
+  const types = [...new Set(knowledgeDocuments.map((documentInfo) => documentInfo.type).filter(Boolean))]
+    .sort((left, right) => left.localeCompare(right, "ru"));
+  knowledgeTypeFilter.replaceChildren(new Option("Все типы", "all"));
+  for (const type of types) knowledgeTypeFilter.add(new Option(type, type));
+  knowledgeTypeFilter.value = types.includes(selectedType) ? selectedType : "all";
 }
 
 async function loadKnowledge() {
   try {
-    const response = await fetch("/api/knowledge", { cache: "no-store" });
+    const response = await apiFetch("/api/knowledge", { cache: "no-store" });
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error || "Не удалось загрузить базу знаний.");
-    knowledgeList.replaceChildren();
-    for (const knowledgeDocument of payload.documents || []) {
-      const item = document.createElement("div");
-      item.className = "knowledge-item";
-
-      const details = document.createElement("div");
-      details.className = "knowledge-document-info";
-      const name = document.createElement("span");
-      name.className = "knowledge-name";
-      name.textContent = displayKnowledgeName(knowledgeDocument.name);
-      const size = document.createElement("span");
-      size.className = "knowledge-size";
-      size.textContent = formatKnowledgeSize(knowledgeDocument.bytes);
-      details.append(name, size);
-
-      const actions = document.createElement("div");
-      actions.className = "knowledge-actions";
-      const edit = document.createElement("button");
-      edit.type = "button";
-      edit.className = "knowledge-edit";
-      edit.title = "Редактировать базу";
-      edit.setAttribute("aria-label", `Редактировать ${displayKnowledgeName(knowledgeDocument.name)}`);
-      edit.textContent = "✎";
-      edit.addEventListener("click", () => openKnowledgeEditor(knowledgeDocument));
-
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "knowledge-delete";
-      remove.textContent = "×";
-      remove.title = "Удалить базу";
-      remove.setAttribute("aria-label", `Удалить ${displayKnowledgeName(knowledgeDocument.name)}`);
-      remove.addEventListener("click", () => {
-        pendingKnowledgeDeleteName = knowledgeDocument.name;
-        knowledgeDeleteName.textContent = displayKnowledgeName(knowledgeDocument.name);
-        knowledgeDeleteDialog.showModal();
-      });
-
-      actions.append(edit, remove);
-      item.append(details, actions);
-      knowledgeList.append(item);
+    knowledgeDocuments = Array.isArray(payload.documents) ? payload.documents : [];
+    const storedNames = new Set(knowledgeDocuments.map((documentInfo) => documentInfo.name));
+    for (const selectedName of selectedKnowledgeNames) {
+      if (!storedNames.has(selectedName)) selectedKnowledgeNames.delete(selectedName);
     }
+    const totalFiles = Number.isInteger(payload.total_files) ? payload.total_files : knowledgeDocuments.length;
+    const totalBytes = Number.isFinite(payload.total_bytes)
+      ? payload.total_bytes
+      : knowledgeDocuments.reduce((total, documentInfo) => total + documentInfo.bytes, 0);
+    knowledgeTotalCount.textContent = formatKnowledgeCount(totalFiles);
+    knowledgeTotalSize.textContent = formatKnowledgeSize(totalBytes);
+    knowledgeDatabaseCount.textContent = formatKnowledgeCount(totalFiles);
+    knowledgeDatabaseSize.value = formatKnowledgeSize(totalBytes);
+    setKnowledgeDatabaseError("");
+    renderKnowledgeTypeFilter();
+    renderKnowledgeList();
+    return true;
   } catch (error) {
-    showError(error.message);
+    setKnowledgeDatabaseError(error.message);
+    return false;
   }
 }
 
-knowledgeToggle.addEventListener("click", () => openKnowledgeEditor());
+function showKnowledgeDocumentList() {
+  knowledgeDatabaseDialog.classList.remove("previewing");
+  knowledgeDatabaseTitle.textContent = "База данных";
+  knowledgeDatabaseToolbar.hidden = false;
+  knowledgeDatabaseContent.hidden = false;
+  knowledgePreviewView.hidden = true;
+  knowledgeDatabaseFooter.hidden = false;
+}
+
+async function openKnowledgePreview(sourceName, sheetNumber = null) {
+  showKnowledgeDocumentList();
+  setKnowledgeDatabaseError("");
+  if (!knowledgeDatabaseDialog.open) knowledgeDatabaseDialog.showModal();
+  if (!(await loadKnowledge())) return;
+
+  const documentInfo = knowledgeDocuments.find((item) => (
+    item.display_name === sourceName || item.name === sourceName
+  ));
+  if (!documentInfo) {
+    setKnowledgeDatabaseError(`Документ «${sourceName}» отсутствует в базе данных.`);
+    return;
+  }
+
+  try {
+    const response = await apiFetch("/api/knowledge/read", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: documentInfo.name }),
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || "Не удалось открыть документ.");
+
+    knowledgeDatabaseTitle.textContent = "Предпросмотр документа";
+    knowledgePreviewTitle.textContent = documentInfo.display_name || documentInfo.name;
+    knowledgePreviewMeta.textContent = [
+      documentInfo.type,
+      formatKnowledgeSize(documentInfo.bytes),
+      sheetNumber ? `Ссылка на лист ${sheetNumber}` : null,
+    ].filter(Boolean).join(" · ");
+    knowledgePreviewText.textContent = payload.content;
+    knowledgeDatabaseToolbar.hidden = true;
+    knowledgeDatabaseContent.hidden = true;
+    knowledgePreviewView.hidden = false;
+    knowledgeDatabaseFooter.hidden = true;
+    knowledgeDatabaseDialog.classList.add("previewing");
+    knowledgePreviewBackButton.focus();
+  } catch (error) {
+    setKnowledgeDatabaseError(error.message);
+  }
+}
+
+knowledgeOpenButton.addEventListener("click", async () => {
+  showKnowledgeDocumentList();
+  setKnowledgeDatabaseError("");
+  knowledgeDatabaseDialog.showModal();
+  await loadKnowledge();
+});
+knowledgePreviewBackButton.addEventListener("click", () => {
+  showKnowledgeDocumentList();
+  setKnowledgeDatabaseError("");
+});
+knowledgeDatabaseDialog.querySelector("#knowledge-database-close").addEventListener(
+  "click",
+  () => knowledgeDatabaseDialog.close(),
+);
+knowledgeSearch.addEventListener("input", renderKnowledgeList);
+knowledgeTypeFilter.addEventListener("change", renderKnowledgeList);
+knowledgeSort.addEventListener("change", renderKnowledgeList);
+knowledgeSelectAll.addEventListener("change", () => {
+  for (const documentInfo of visibleKnowledgeDocuments()) {
+    if (knowledgeSelectAll.checked) selectedKnowledgeNames.add(documentInfo.name);
+    else selectedKnowledgeNames.delete(documentInfo.name);
+  }
+  renderKnowledgeList();
+});
+knowledgeAddButton.addEventListener("click", () => openKnowledgeEditor());
 knowledgeContent.addEventListener("input", updateKnowledgeStats);
+knowledgeUpload.addEventListener("change", async () => {
+  const file = knowledgeUpload.files?.[0];
+  if (!file) return;
+  if (file.size > 2_000_000) {
+    knowledgeFormError.textContent = "Размер файла не должен превышать 2 МБ.";
+    knowledgeFormError.hidden = false;
+    knowledgeUpload.value = "";
+    return;
+  }
+
+  knowledgeFormError.textContent = "";
+  knowledgeFormError.hidden = true;
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let binary = "";
+    for (let offset = 0; offset < bytes.length; offset += 32_768) {
+      binary += String.fromCharCode(...bytes.subarray(offset, offset + 32_768));
+    }
+    const response = await apiFetch("/api/knowledge/upload", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: file.name, content: btoa(binary) }),
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || "Не удалось загрузить файл.");
+    knowledgeDialog.close();
+    await loadKnowledge();
+  } catch (error) {
+    knowledgeFormError.textContent = error.message;
+    knowledgeFormError.hidden = false;
+  } finally {
+    knowledgeUpload.value = "";
+  }
+});
 document.querySelector("#knowledge-close").addEventListener("click", () => knowledgeDialog.close());
 document.querySelector("#knowledge-cancel").addEventListener("click", () => knowledgeDialog.close());
-knowledgeDialog.addEventListener("close", () => knowledgeToggle.setAttribute("aria-expanded", "false"));
+knowledgeDialog.addEventListener("close", () => knowledgeAddButton.setAttribute("aria-expanded", "false"));
 
 knowledgeForm.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -817,7 +1821,7 @@ knowledgeForm.addEventListener("submit", async (event) => {
   const body = { name, content };
   if (editingKnowledgeName) body.previous_name = editingKnowledgeName;
   try {
-    const response = await fetch("/api/knowledge", {
+    const response = await apiFetch("/api/knowledge", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -833,10 +1837,13 @@ knowledgeForm.addEventListener("submit", async (event) => {
 });
 
 document.querySelector("#knowledge-delete-cancel").addEventListener("click", () => knowledgeDeleteDialog.close());
+knowledgeDeleteDialog.addEventListener("close", () => {
+  pendingKnowledgeDeleteName = null;
+});
 knowledgeDeleteConfirm.addEventListener("click", async () => {
   if (!pendingKnowledgeDeleteName) return;
   try {
-    const response = await fetch("/api/knowledge/delete", {
+    const response = await apiFetch("/api/knowledge/delete", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: pendingKnowledgeDeleteName }),
@@ -847,21 +1854,123 @@ knowledgeDeleteConfirm.addEventListener("click", async () => {
     pendingKnowledgeDeleteName = null;
     await loadKnowledge();
   } catch (error) {
-    showError(error.message);
+    setKnowledgeDatabaseError(error.message);
+  }
+});
+
+function downloadFilename(response, fallbackName) {
+  const disposition = response.headers.get("Content-Disposition") || "";
+  const encodedName = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+  if (encodedName) {
+    try {
+      return decodeURIComponent(encodedName);
+    } catch {
+      return fallbackName;
+    }
+  }
+  return disposition.match(/filename="([^"]+)"/i)?.[1] || fallbackName;
+}
+
+async function downloadFromApi(url, options, fallbackName) {
+  const response = await apiFetch(url, options);
+  if (!response.ok) {
+    let payload = {};
+    try {
+      payload = await response.json();
+    } catch {
+      // Use the status-based message for non-JSON failures.
+    }
+    throw new Error(payload.error || `Не удалось скачать файл (${response.status}).`);
+  }
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = downloadFilename(response, fallbackName);
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+}
+
+knowledgeBackupButton.addEventListener("click", async () => {
+  knowledgeBackupButton.disabled = true;
+  try {
+    await downloadFromApi("/api/knowledge/backup", { cache: "no-store" }, "knowledge-backup.zip");
+  } catch (error) {
+    setKnowledgeDatabaseError(error.message);
+  } finally {
+    knowledgeBackupButton.disabled = false;
+  }
+});
+knowledgeDownloadSelectedButton.addEventListener("click", async () => {
+  const names = [...selectedKnowledgeNames];
+  if (!names.length) return;
+  knowledgeDownloadSelectedButton.disabled = true;
+  try {
+    await downloadFromApi(
+      "/api/knowledge/download",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ names }),
+      },
+      names.length === 1 ? "document.txt" : "selected-files.zip",
+    );
+  } catch (error) {
+    setKnowledgeDatabaseError(error.message);
+  } finally {
+    renderKnowledgeSelection();
   }
 });
 
 sidebarNewButton.addEventListener("click", () => createConversation(true));
-sidebarToggle.addEventListener("click", () => sidebar.classList.toggle("open"));
+function isMobileSidebar() {
+  return window.innerWidth <= 650;
+}
+
+function updateSidebarToggle() {
+  const expanded = isMobileSidebar()
+    ? sidebar.classList.contains("open")
+    : !appShell.classList.contains("sidebar-collapsed");
+  sidebarToggle.setAttribute("aria-expanded", String(expanded));
+  sidebarToggle.setAttribute(
+    "aria-label",
+    expanded ? "Свернуть историю общений" : "Показать историю общений",
+  );
+  sidebarToggle.title = expanded ? "Свернуть историю" : "Показать историю";
+}
+
+if (localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true") {
+  appShell.classList.add("sidebar-collapsed");
+}
+sidebarToggle.addEventListener("click", () => {
+  if (isMobileSidebar()) {
+    sidebar.classList.toggle("open");
+  } else {
+    appShell.classList.toggle("sidebar-collapsed");
+    localStorage.setItem(
+      SIDEBAR_COLLAPSED_KEY,
+      String(appShell.classList.contains("sidebar-collapsed")),
+    );
+  }
+  updateSidebarToggle();
+});
+window.addEventListener("resize", () => {
+  if (!isMobileSidebar()) sidebar.classList.remove("open");
+  updateSidebarToggle();
+});
 document.addEventListener("click", (event) => {
   if (window.innerWidth <= 650 && sidebar.classList.contains("open") && !sidebar.contains(event.target) && !sidebarToggle.contains(event.target)) {
     sidebar.classList.remove("open");
+    updateSidebarToggle();
   }
 });
 
 loadConversations();
 renderConversationList();
 restoreActiveConversation();
+updateSidebarToggle();
 loadKnowledge();
 Promise.all([refreshStatus()]);
 window.setInterval(refreshStatus, 2500);

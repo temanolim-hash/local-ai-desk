@@ -1,0 +1,2 @@
+# llama-server is built as a platform-specific executable by the launcher.
+python-docx>=1.1,<2
