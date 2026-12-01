@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
 import json
+import logging
 import os
 from pathlib import Path
 import platform
@@ -24,6 +25,8 @@ import urllib.error
 import urllib.request
 import venv
 import zipfile
+
+from app_logging import configure_logging
 
 
 IS_FROZEN = bool(getattr(sys, "frozen", False))
@@ -45,6 +48,7 @@ RELEASES_API = (
     "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=100"
 )
 BIN_DIR = ROOT_DIR / "bin"
+logger = logging.getLogger("local_assistant.run")
 
 
 @dataclass(frozen=True)
@@ -71,10 +75,39 @@ def _venv_python() -> Path:
     return VENV_DIR / "bin" / "python"
 
 
+def _run_logged_command(
+    command: list[str],
+    *,
+    cwd: Path,
+    output_label: str,
+    env: dict[str, str] | None = None,
+) -> int:
+    process = subprocess.Popen(
+        command,
+        cwd=cwd,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        bufsize=1,
+    )
+    if process.stdout is not None:
+        try:
+            for line in process.stdout:
+                print(line, end="", flush=True)
+                logger.info("%s: %s", output_label, line.rstrip())
+        finally:
+            process.stdout.close()
+    return process.wait()
+
+
 def _is_project_venv() -> bool:
     try:
         return Path(sys.prefix).resolve() == VENV_DIR.resolve()
     except OSError:
+        logger.exception("Не удалось определить активное виртуальное окружение.")
         return False
 
 
@@ -102,6 +135,7 @@ def ensure_venv(argv: list[str]) -> int | None:
 
 def install_requirements() -> None:
     if IS_FROZEN:
+        logger.info("Пропуск установки Python-зависимостей: frozen-сборка.")
         return
     if not REQUIREMENTS_FILE.is_file():
         raise RuntimeError(f"Не найден файл зависимостей: {REQUIREMENTS_FILE}")
@@ -113,10 +147,12 @@ def install_requirements() -> None:
     except OSError:
         installed_digest = ""
     if installed_digest == digest:
+        logger.info("Python-зависимости уже установлены и актуальны.")
         return
 
     print("Устанавливаю базовые Python-зависимости...", flush=True)
-    result = subprocess.run(
+    logger.info("Установка зависимостей из %s.", REQUIREMENTS_FILE)
+    return_code = _run_logged_command(
         [
             str(_venv_python()),
             "-m",
@@ -127,9 +163,10 @@ def install_requirements() -> None:
             str(REQUIREMENTS_FILE),
         ],
         cwd=ROOT_DIR,
-        check=False,
+        output_label="pip",
     )
-    if result.returncode:
+    if return_code:
+        logger.error("pip завершился с кодом %s.", return_code)
         raise RuntimeError(
             "Установка requirements.txt завершилась ошибкой; "
             "проверьте доступ к PyPI и повторите запуск."
@@ -185,9 +222,19 @@ def _run_probe(command: list[str], timeout: float = 2.0) -> str:
             text=True,
             timeout=timeout,
         )
+    except FileNotFoundError:
+        logger.info("Дополнительная проверка недоступна: %s не найден.", command[0])
+        return ""
     except (OSError, subprocess.SubprocessError):
+        logger.exception("Не удалось выполнить проверку оборудования: %s", command[0])
         return ""
     if result.returncode:
+        logger.warning(
+            "Проверка %s вернула код %s: %s",
+            command[0],
+            result.returncode,
+            result.stderr.strip(),
+        )
         return ""
     return result.stdout.strip()
 
@@ -427,11 +474,12 @@ def select_release_assets(
 
 
 def fetch_releases() -> list[dict[str, object]]:
+    logger.info("Проверка релизов llama.cpp через GitHub API.")
     request = urllib.request.Request(
         RELEASES_API,
         headers={
             "Accept": "application/vnd.github+json",
-            "User-Agent": "telegram-game-assistant/1.0",
+            "User-Agent": "local-ai-desk/1.0",
             "X-GitHub-Api-Version": "2022-11-28",
         },
     )
@@ -472,7 +520,7 @@ def _download_release_asset(asset: dict[str, object], destination: Path) -> None
         raise RuntimeError(f"У ассета {_asset_name(asset)} отсутствует безопасный URL.")
     request = urllib.request.Request(
         url,
-        headers={"User-Agent": "telegram-game-assistant/1.0"},
+        headers={"User-Agent": "local-ai-desk/1.0"},
     )
     try:
         response = urllib.request.urlopen(request, timeout=60)
@@ -640,6 +688,11 @@ def _install_prebuilt(profile: HardwareProfile) -> str:
         + ", ".join(str(asset["name"]) for asset in selected_assets),
         flush=True,
     )
+    logger.info(
+        "Выбран llama.cpp release=%s assets=%s",
+        tag,
+        ", ".join(str(asset["name"]) for asset in selected_assets),
+    )
     BIN_DIR.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="llama-release-", dir=ROOT_DIR) as temporary:
         staging = Path(temporary) / "staging"
@@ -679,6 +732,10 @@ def _install_prebuilt(profile: HardwareProfile) -> str:
                 f"{detail or f'код {result.returncode}'}"
             )
 
+        logger.info(
+            "Проверка llama-server --version прошла: %s",
+            (result.stdout or result.stderr).strip().splitlines()[0:1],
+        )
         for source in staging.iterdir():
             if not source.is_file():
                 continue
@@ -790,7 +847,11 @@ def _gpu_build_capabilities() -> dict[str, bool]:
 def _read_profile() -> dict[str, object]:
     try:
         data = json.loads(PROFILE_FILE.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        logger.info("Профиль оборудования ещё не создан.")
+        return {}
     except (OSError, UnicodeError, json.JSONDecodeError):
+        logger.exception("Не удалось прочитать профиль оборудования.")
         return {}
     return data if isinstance(data, dict) else {}
 
@@ -821,8 +882,14 @@ def _can_reuse_cpu_fallback(
 def install_server(profile: HardwareProfile) -> ServerInstallation:
     try:
         release_tag = _install_prebuilt(profile)
+        logger.info("llama-server установлен из готового релиза %s.", release_tag)
         return ServerInstallation("prebuilt", release_tag)
     except (OSError, RuntimeError, tarfile.TarError, zipfile.BadZipFile) as error:
+        logger.warning(
+            "Установка готового бинарника не удалась; переход к сборке: %s",
+            error,
+            exc_info=True,
+        )
         print(
             f"Готовый бинарник не установлен ({error}); перехожу к сборке из исходников.",
             file=sys.stderr,
@@ -853,17 +920,22 @@ def install_server(profile: HardwareProfile) -> ServerInstallation:
         "Собираю llama-server из исходников как резервный вариант.",
         flush=True,
     )
-    result = subprocess.run(
+    return_code = _run_logged_command(
         command,
         cwd=ROOT_DIR,
-        check=False,
         env=environment,
+        output_label="llama.cpp source build",
     )
-    if result.returncode:
+    if return_code:
+        logger.error(
+            "Сборка llama-server из исходников завершилась с кодом %s.",
+            return_code,
+        )
         raise RuntimeError(
             "Не удалось собрать llama-server. Установите CMake и C++-компилятор "
             "и проверьте сообщения сборки."
         )
+    logger.info("llama-server собран из исходников.")
     return ServerInstallation("compiled", None)
 
 
@@ -901,10 +973,13 @@ def download_model(url: str, destination: Path) -> None:
     partial_path = destination.with_name(destination.name + ".part")
     print(f"Модель не найдена; скачиваю из Hugging Face: {destination.name}", flush=True)
     print("Размер файла может составлять несколько гигабайт.", flush=True)
+    logger.info("Начата загрузка модели: %s", destination)
 
     for attempt in range(2):
         offset = partial_path.stat().st_size if partial_path.exists() else 0
-        headers = {"User-Agent": "telegram-game-assistant/1.0"}
+        if offset:
+            logger.info("Продолжаю загрузку модели с позиции %s байт.", offset)
+        headers = {"User-Agent": "local-ai-desk/1.0"}
         if offset:
             headers["Range"] = f"bytes={offset}-"
         request = urllib.request.Request(url, headers=headers)
@@ -983,6 +1058,11 @@ def download_model(url: str, destination: Path) -> None:
                         "проверьте URL модели."
                     )
             partial_path.replace(destination)
+            logger.info(
+                "Модель загружена и проверена: path=%s size=%s bytes",
+                destination,
+                downloaded,
+            )
             print(
                 f"\rМодель сохранена: {destination} "
                 f"({downloaded // 1024**2} MiB)",
@@ -1042,13 +1122,23 @@ def _save_profile(
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
+    configure_logging(ROOT_DIR)
+    logger.info(
+        "Запуск лаунчера: os=%s arch=%s python=%s frozen=%s",
+        platform.system(),
+        platform.machine(),
+        platform.python_version(),
+        IS_FROZEN,
+    )
     if args == ["--prebuilt-only"]:
         try:
             profile = detect_hardware()
+            logger.info("Профиль оборудования: %s", profile)
             release_tag = _install_prebuilt(profile)
             _record_installation_only("prebuilt", release_tag, profile)
             return 0
         except (OSError, RuntimeError, tarfile.TarError, zipfile.BadZipFile) as error:
+            logger.exception("Проверка/установка готового llama-server не прошла.")
             print(f"Готовый llama-server недоступен: {error}", file=sys.stderr)
             return 1
     if args == ["--record-compiled"]:
@@ -1056,6 +1146,7 @@ def main(argv: list[str] | None = None) -> int:
             _record_installation_only("compiled", None, detect_hardware())
             return 0
         except (OSError, RuntimeError) as error:
+            logger.exception("Не удалось сохранить профиль сборки.")
             print(f"Не удалось сохранить профиль сборки: {error}", file=sys.stderr)
             return 1
     try:
@@ -1083,9 +1174,23 @@ def main(argv: list[str] | None = None) -> int:
         model_path, is_default_model = _select_model(launcher_args.model)
         print("[ЭТАП] Определение оборудования", flush=True)
         profile = detect_hardware()
+        logger.info(
+            "Оборудование: os=%s arch=%s cpu=%s threads=%s ram_bytes=%s gpus=%s",
+            profile.os_name,
+            profile.architecture,
+            profile.cpu,
+            profile.cpu_threads,
+            profile.ram_bytes,
+            profile.gpus,
+        )
         print("[ЭТАП] Проверка/загрузка llama-server", flush=True)
         server = _server_executable()
         devices = _server_devices(server)
+        logger.info(
+            "Проверка llama-server: path=%s devices=%s",
+            server,
+            devices,
+        )
         cached_profile = _read_profile()
         installation = ServerInstallation(
             str(cached_profile.get("install_method", "compiled")),
@@ -1127,8 +1232,35 @@ def main(argv: list[str] | None = None) -> int:
                     f"Файл модели не найден: {model_path}. Укажите существующий "
                     "GGUF-файл или задайте LOCAL_LLM_MODEL_URL для загрузки."
                 )
+        else:
+            logger.info(
+                "Модель найдена: path=%s size=%s bytes",
+                model_path,
+                model_path.stat().st_size,
+            )
 
         gpu_layers = "auto" if devices else "0"
+        logger.info(
+            "Параметры запуска: model=%s context=%s threads=%s gpu_layers=%s",
+            model_path,
+            next(
+                (
+                    value.split("=", 1)[1]
+                    for value in assistant_args
+                    if value.startswith("--context-size=")
+                ),
+                next(
+                    (
+                        assistant_args[index + 1]
+                        for index, value in enumerate(assistant_args[:-1])
+                        if value == "--context-size"
+                    ),
+                    "8192 (default)",
+                ),
+            ),
+            profile.cpu_threads,
+            gpu_layers,
+        )
         _save_profile(
             profile,
             model_path,
@@ -1172,6 +1304,7 @@ def main(argv: list[str] | None = None) -> int:
         ]
         return subprocess.call(command, cwd=ROOT_DIR)
     except (OSError, RuntimeError) as error:
+        logger.exception("Подготовка запуска завершилась ошибкой.")
         print(f"Ошибка подготовки запуска: {error}", file=sys.stderr)
         return 2
 

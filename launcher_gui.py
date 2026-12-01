@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import ctypes
 import io
+import logging
 import os
 from pathlib import Path
 import queue
@@ -20,6 +21,8 @@ import urllib.error
 import urllib.request
 import webbrowser
 
+from app_logging import configure_logging
+
 
 IS_FROZEN = bool(getattr(sys, "frozen", False))
 APP_DIR = (
@@ -28,6 +31,7 @@ APP_DIR = (
     else Path(__file__).resolve().parent
 )
 RESOURCE_ROOT = Path(getattr(sys, "_MEIPASS", APP_DIR))
+logger = logging.getLogger("local_assistant.gui")
 
 
 def _worker_stdio() -> None:
@@ -333,6 +337,7 @@ class LauncherWindow:
         try:
             self.process = subprocess.Popen(command, **options)
         except OSError as error:
+            logger.exception("Не удалось запустить процесс лаунчера.")
             self._append_log(f"Не удалось запустить worker: {error}")
             self.stage_var.set("Ошибка запуска")
             self.control_button.configure(text="Перезапустить")
@@ -416,6 +421,10 @@ class LauncherWindow:
             elif process.returncode == 0:
                 self.stage_var.set("Работа ассистента завершена")
             else:
+                logger.error(
+                    "Worker завершился с кодом %s.",
+                    process.returncode,
+                )
                 self.stage_var.set(f"Процесс завершился с кодом {process.returncode}")
         if not self.closing:
             self.root.after(100, self._process_events)
@@ -566,6 +575,12 @@ class LauncherWindow:
 
 
 def main() -> int:
+    configure_logging(APP_DIR)
+    logger.info(
+        "Запуск GUI лаунчера: os=%s frozen=%s",
+        sys.platform,
+        IS_FROZEN,
+    )
     root = tk.Tk()
     LauncherWindow(root, sys.argv[1:])
     root.mainloop()

@@ -162,25 +162,28 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-
   color: var(--accent-ink);
 }
 .document-citation {
-  display: inline;
-  padding: 0;
-  border: 0;
-  color: var(--accent-ink);
-  background: transparent;
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
+  background: var(--panel);
   cursor: pointer;
   font: inherit;
-  text-decoration: underline;
-  text-decoration-color: var(--accent-hover);
-  text-underline-offset: 2px;
+  font-size: 0.9em;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  text-align: left;
+  vertical-align: baseline;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
 }
 .document-citation:hover,
 .document-citation:focus-visible {
-  color: var(--danger);
-  background: var(--accent);
-  font-family: Georgia, serif;
-  font-size: 22px;
-  font-weight: 700;
-  line-height: 1;
+  border-color: var(--accent-hover);
+  background: var(--accent-soft);
 }
 
 .brand-copy {

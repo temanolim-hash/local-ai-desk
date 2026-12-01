@@ -16,8 +16,8 @@ SUPPORTED_SUFFIXES = {".txt", ".md", ".csv", ".json"}
 MAX_KNOWLEDGE_FILES = 100
 MAX_KNOWLEDGE_BYTES = 50 * 1024 * 1024
 MAX_KNOWLEDGE_CHUNKS = 10_000
-DEFAULT_CHUNK_SIZE = 900
-logger = logging.getLogger(__name__)
+DEFAULT_CHUNK_SIZE = 2000
+logger = logging.getLogger("rag")
 
 
 class KnowledgeBaseLimitError(ValueError):
@@ -527,7 +527,12 @@ class LocalKnowledgeBase:
         used_names.add(candidate)
         return candidate
 
-    def retrieve(self, query: str, limit: int = 5, chunk_size: int = 900) -> list[dict[str, str]]:
+    def retrieve(
+        self,
+        query: str,
+        limit: int = 5,
+        chunk_size: int = DEFAULT_CHUNK_SIZE,
+    ) -> list[dict[str, str]]:
         terms = self._terms(query)
         if not terms:
             return []

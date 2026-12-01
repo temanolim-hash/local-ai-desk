@@ -679,7 +679,7 @@ async function refreshStatus() {
 
 function scrollToLatest() {
   window.requestAnimationFrame(() => {
-    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" });
+    messages.scrollTo({ top: messages.scrollHeight, behavior: "smooth" });
   });
 }
 

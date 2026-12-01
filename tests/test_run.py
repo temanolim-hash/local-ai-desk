@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import zipfile
 
 import run
@@ -268,15 +268,20 @@ class RunLauncherTests(unittest.TestCase):
                 "fetch_releases",
                 side_effect=RuntimeError("network down"),
             ),
-            patch.object(run.subprocess, "run", return_value=run.subprocess.CompletedProcess([], 0)) as build,
+            patch.object(run.subprocess, "Popen") as build,
             contextlib.redirect_stderr(io.StringIO()),
             contextlib.redirect_stdout(io.StringIO()),
         ):
+            process = Mock()
+            process.stdout = io.StringIO("Build configuration: CPU\n")
+            process.wait.return_value = 0
+            build.return_value = process
             installation = run.install_server(profile)
 
         self.assertEqual(installation, run.ServerInstallation("compiled", None))
         self.assertEqual(build.call_count, 1)
         self.assertEqual(build.call_args.kwargs["env"]["ASSISTANT_SKIP_PREBUILT"], "1")
+        self.assertIn("stdout", build.call_args.kwargs)
 
     def test_main_passes_selected_model_threads_and_gpu_layers_to_assistant(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -304,6 +309,7 @@ class RunLauncherTests(unittest.TestCase):
                     return_value=("CUDA0: Test GPU",),
                 ),
                 patch.object(run, "_save_profile"),
+                patch.object(run, "configure_logging"),
                 patch.object(
                     run.subprocess,
                     "call",

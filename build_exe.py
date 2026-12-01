@@ -48,7 +48,7 @@ def main() -> int:
         "--icon",
         str(ROOT_DIR / "assets" / "app.ico"),
         "--name",
-        "TelegramGameAssistant",
+        "LocalAIDesk",
         "--distpath",
         str(ROOT_DIR / "dist"),
         "--workpath",
@@ -67,6 +67,8 @@ def main() -> int:
         "backend",
         "--hidden-import",
         "backend.agents",
+        "--hidden-import",
+        "app_logging",
         "--collect-all",
         "docx",
     ]
@@ -76,7 +78,7 @@ def main() -> int:
         )
     arguments.append(str(ROOT_DIR / "launcher_gui.py"))
     pyinstaller_run(arguments)
-    executable = ROOT_DIR / "dist" / "TelegramGameAssistant.exe"
+    executable = ROOT_DIR / "dist" / "LocalAIDesk.exe"
     if not executable.is_file():
         print(f"PyInstaller завершился без файла {executable}.", file=sys.stderr)
         return 1

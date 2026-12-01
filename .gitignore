@@ -6,6 +6,7 @@ venv/
 /build/
 /dist/
 /.build/
+/logs/
 /bin/llama-server
 /bin/llama-server.exe
 /bin/*.dll

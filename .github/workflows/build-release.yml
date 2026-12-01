@@ -38,24 +38,24 @@ jobs:
       - name: Smoke-test portable executable
         shell: pwsh
         run: |
-          & dist/TelegramGameAssistant.exe --check-bundle
+          & dist/LocalAIDesk.exe --check-bundle
           if ($LASTEXITCODE -ne 0) {
             throw "Portable executable smoke test failed with exit code $LASTEXITCODE"
           }
 
       - name: Package portable ZIP
         shell: pwsh
-        run: Compress-Archive -Path dist/TelegramGameAssistant.exe -DestinationPath dist/TelegramGameAssistant-windows-x64.zip -Force
+        run: Compress-Archive -Path dist/LocalAIDesk.exe -DestinationPath dist/LocalAIDesk-windows-x64.zip -Force
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TelegramGameAssistant-windows-x64
-          path: dist/TelegramGameAssistant-windows-x64.zip
+          name: LocalAIDesk-windows-x64
+          path: dist/LocalAIDesk-windows-x64.zip
           if-no-files-found: error
 
       - name: Attach ZIP to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/TelegramGameAssistant-windows-x64.zip
+          files: dist/LocalAIDesk-windows-x64.zip

@@ -17,7 +17,7 @@ class AgentConfigurationTests(unittest.TestCase):
                 agents.AGENTS["consultant"]["repeat_penalty"],
                 agents.AGENTS["consultant"]["use_rag"],
             ),
-            (0.15, 1024, 1.15, True),
+            (0.1, 1024, 1.18, True),
         )
         self.assertEqual(
             (
@@ -27,7 +27,7 @@ class AgentConfigurationTests(unittest.TestCase):
                 agents.AGENTS["writer"]["use_rag"],
                 agents.AGENTS["writer"]["postprocess"],
             ),
-            (0.3, 2048, 1.15, True, "docx"),
+            (0.3, 2048, 1.18, True, "docx"),
         )
         self.assertEqual(
             (
@@ -36,15 +36,24 @@ class AgentConfigurationTests(unittest.TestCase):
                 agents.AGENTS["analyst"]["repeat_penalty"],
                 agents.AGENTS["analyst"]["use_rag"],
             ),
-            (0.4, 2500, 1.15, True),
+            (0.2, 2500, 1.18, True),
         )
         self.assertEqual(
             (
                 agents.AGENTS["auto"]["temperature"],
                 agents.AGENTS["auto"]["max_tokens"],
+                agents.AGENTS["auto"]["repeat_penalty"],
             ),
-            (0.0, 10),
+            (0.0, 10, 1.18),
         )
+        for agent_id in ("consultant", "writer", "analyst"):
+            prompt = str(agents.AGENTS[agent_id]["system_prompt"])
+            self.assertIn(
+                "В предоставленных документах базы знаний нет точной информации",
+                prompt,
+            )
+            self.assertIn("расшифровывать аббревиатуры", prompt)
+            self.assertIn("не дублируй абзацы", prompt)
 
     def test_auto_classifies_using_the_provided_model(self):
         class FakeModel:
@@ -62,7 +71,7 @@ class AgentConfigurationTests(unittest.TestCase):
         self.assertEqual(len(model.calls), 1)
         self.assertEqual(model.calls[0][1]["max_tokens"], 10)
         self.assertEqual(model.calls[0][1]["temperature"], 0.0)
-        self.assertEqual(model.calls[0][1]["repeat_penalty"], 1.0)
+        self.assertEqual(model.calls[0][1]["repeat_penalty"], 1.18)
 
     def test_docx_postprocessor_creates_structured_file(self):
         with tempfile.TemporaryDirectory() as directory:
