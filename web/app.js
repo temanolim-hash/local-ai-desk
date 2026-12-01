@@ -10,6 +10,9 @@ const welcome = document.querySelector("#welcome");
 const form = document.querySelector("#chat-form");
 const input = document.querySelector("#message-input");
 const sendButton = document.querySelector("#send-button");
+const chatFileInput = document.querySelector("#chat-file-input");
+const attachFileButton = document.querySelector("#attach-file-button");
+const chatAttachmentsPanel = document.querySelector("#chat-attachments");
 const stopButton = document.querySelector("#stop-button");
 const deepThinkingToggle = document.querySelector("#deep-thinking-toggle");
 const agentSelect = document.querySelector("#agent-select");
@@ -105,6 +108,10 @@ let isSending = false;
 let isStopping = false;
 let activeAbortController = null;
 let generationTimer = null;
+let selectedChatFiles = [];
+const MAX_CHAT_FILES = 3;
+const MAX_CHAT_FILE_BYTES = 50 * 1024 * 1024;
+const MAX_CHAT_TOTAL_BYTES = 50 * 1024 * 1024;
 const CONVERSATIONS_KEY = "local-assistant-conversations-v1";
 let conversations = [];
 let activeConversationId = null;
@@ -447,9 +454,89 @@ function hideError() {
 function updateSendButton() {
   sendButton.disabled = !modelReady || isSending || !input.value.trim();
   sendButton.hidden = isSending;
+  attachFileButton.disabled = isSending;
   const generationActive = isSending || serverGenerating;
   stopButton.hidden = !generationActive;
   stopButton.disabled = !generationActive || isStopping;
+}
+
+function renderChatAttachments() {
+  chatAttachmentsPanel.replaceChildren();
+  chatAttachmentsPanel.hidden = selectedChatFiles.length === 0;
+  for (const attachment of selectedChatFiles) {
+    const chip = document.createElement("span");
+    chip.className = "chat-attachment-chip";
+    const filename = document.createElement("span");
+    filename.className = "chat-attachment-name";
+    filename.textContent = attachment.file.name;
+    filename.title = attachment.file.name;
+    const state = document.createElement("span");
+    state.className = "chat-attachment-state";
+    state.textContent = attachment.status || formatKnowledgeSize(attachment.file.size);
+    chip.append(filename, state);
+    if (!isSending) {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "chat-attachment-remove";
+      remove.setAttribute("aria-label", `Убрать файл ${attachment.file.name}`);
+      remove.textContent = "×";
+      remove.addEventListener("click", () => {
+        selectedChatFiles = selectedChatFiles.filter((item) => item.id !== attachment.id);
+        renderChatAttachments();
+        updateSendButton();
+      });
+      chip.append(remove);
+    }
+    chatAttachmentsPanel.append(chip);
+  }
+}
+
+function addChatFiles(files) {
+  if (isSending) return;
+  const allowedExtensions = new Set([".txt", ".docx", ".xlsx"]);
+  const totalBytes = selectedChatFiles.reduce(
+    (total, item) => total + item.file.size,
+    0,
+  );
+  let nextTotalBytes = totalBytes;
+  const rejected = [];
+  for (const file of files) {
+    const extension = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
+    if (!allowedExtensions.has(extension)) {
+      rejected.push(`${file.name}: поддерживаются только TXT, DOCX и XLSX.`);
+      continue;
+    }
+    if (file.size > MAX_CHAT_FILE_BYTES) {
+      rejected.push(`${file.name}: файл больше 50 МБ.`);
+      continue;
+    }
+    if (selectedChatFiles.some((item) => (
+      item.file.name === file.name
+      && item.file.size === file.size
+      && item.file.lastModified === file.lastModified
+    ))) {
+      continue;
+    }
+    if (selectedChatFiles.length >= MAX_CHAT_FILES) {
+      rejected.push(`Можно прикрепить не более ${MAX_CHAT_FILES} файлов.`);
+      break;
+    }
+    if (nextTotalBytes + file.size > MAX_CHAT_TOTAL_BYTES) {
+      rejected.push("Общий размер вложений не должен превышать 50 МБ.");
+      continue;
+    }
+    selectedChatFiles.push({
+      id: crypto.randomUUID(),
+      file,
+      status: "",
+      extracted: null,
+    });
+    nextTotalBytes += file.size;
+  }
+  renderChatAttachments();
+  updateSendButton();
+  if (rejected.length) showError(rejected.join(" "));
+  else hideError();
 }
 
 function renderModelOptions(models, selectedModel) {
@@ -1049,6 +1136,16 @@ function addMessage(role, text = "", options = {}) {
     }
   }
   content.append(label, body);
+  if (role === "user" && Array.isArray(options.attachments) && options.attachments.length) {
+    const attachmentList = document.createElement("div");
+    attachmentList.className = "message-attachment-list";
+    for (const filename of options.attachments) {
+      const attachmentName = document.createElement("span");
+      attachmentName.textContent = `📎 ${filename}`;
+      attachmentList.append(attachmentName);
+    }
+    content.append(attachmentList);
+  }
   if (role === "assistant" && options.artifact) {
     appendGeneratedFileButton(content, options.artifact);
   }
@@ -1121,6 +1218,7 @@ function appendHistory(items) {
     addMessage(message.role, String(message.content || ""), {
       timestamp: message.timestamp,
       artifact: message.artifact,
+      attachments: message.attachments,
     });
   }
 }
@@ -1136,16 +1234,85 @@ async function loadHistory() {
   }
 }
 
+function readChatFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.addEventListener("load", () => {
+      if (typeof reader.result !== "string") {
+        reject(new Error(`Не удалось прочитать файл «${file.name}».`));
+        return;
+      }
+      const separator = reader.result.indexOf(",");
+      if (separator < 0) {
+        reject(new Error(`Не удалось подготовить файл «${file.name}» к загрузке.`));
+        return;
+      }
+      resolve(reader.result.slice(separator + 1));
+    });
+    reader.addEventListener("error", () => {
+      reject(reader.error || new Error(`Не удалось прочитать файл «${file.name}».`));
+    });
+    reader.readAsDataURL(file);
+  });
+}
+
+async function prepareChatAttachments() {
+  const attachments = [];
+  for (const item of selectedChatFiles) {
+    try {
+      if (!item.extracted) {
+        item.status = "Подготовка…";
+        renderChatAttachments();
+        const content = await readChatFile(item.file);
+        item.status = "Загрузка…";
+        renderChatAttachments();
+        const response = await apiUploadWithProgress(
+          "/api/chat/attachment",
+          JSON.stringify({ name: item.file.name, content }),
+          (fraction) => {
+            item.status = fraction === null
+              ? "Загрузка…"
+              : `Загрузка ${Math.round(fraction * 100)}%`;
+            renderChatAttachments();
+          },
+        );
+        const payload = await response.json();
+        if (!response.ok) {
+          throw new Error(payload.error || `Не удалось обработать файл «${item.file.name}».`);
+        }
+        item.extracted = payload;
+      }
+      attachments.push(item.extracted);
+      item.status = item.extracted.truncated
+        ? "Текст сокращён"
+        : "Готов";
+    } catch (error) {
+      item.status = "Ошибка";
+      renderChatAttachments();
+      throw error;
+    }
+  }
+  renderChatAttachments();
+  return attachments;
+}
+
 async function sendMessage(message) {
   if (!modelReady || isSending) return;
   hideError();
   isSending = true;
   updateSendButton();
   const sentAt = new Date().toISOString();
-  addMessage("user", message, { timestamp: sentAt });
+  const sentAttachments = [...selectedChatFiles];
+  const attachmentNames = sentAttachments.map((item) => item.file.name);
+  addMessage("user", message, { timestamp: sentAt, attachments: attachmentNames });
   const conversation = activeConversation();
   if (conversation) {
-    conversation.messages.push({ role: "user", content: message, timestamp: sentAt });
+    conversation.messages.push({
+      role: "user",
+      content: message,
+      timestamp: sentAt,
+      ...(attachmentNames.length ? { attachments: attachmentNames } : {}),
+    });
     saveConversations();
     renderConversationList();
   }
@@ -1165,11 +1332,13 @@ async function sendMessage(message) {
   }, 1000);
 
   try {
+    const attachments = await prepareChatAttachments();
     const response = await apiFetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         message,
+        attachments,
         turn_id: turnId,
         history: conversation
           ? conversation.messages.map(({ role, content }) => ({ role, content }))
@@ -1185,6 +1354,10 @@ async function sendMessage(message) {
       throw new Error(payload.error || `Ошибка запроса (${response.status}).`);
     }
     if (!response.body) throw new Error("Браузер не поддерживает потоковый ответ.");
+    if (sentAttachments.length) {
+      selectedChatFiles = [];
+      renderChatAttachments();
+    }
     streamOpened = true;
 
     const reader = response.body.getReader();
@@ -1330,6 +1503,26 @@ input.addEventListener("input", () => {
   updateSendButton();
 });
 
+attachFileButton.addEventListener("click", () => {
+  if (!isSending) chatFileInput.click();
+});
+
+chatFileInput.addEventListener("change", () => {
+  addChatFiles(Array.from(chatFileInput.files || []));
+  chatFileInput.value = "";
+});
+
+input.addEventListener("paste", (event) => {
+  const files = Array.from(event.clipboardData?.items || [])
+    .filter((item) => item.kind === "file")
+    .map((item) => item.getAsFile())
+    .filter(Boolean);
+  if (files.length) {
+    event.preventDefault();
+    addChatFiles(files);
+  }
+});
+
 deepThinkingToggle.addEventListener("change", () => {
   reasoningSummaryControl.hidden = !deepThinkingToggle.checked;
   if (!deepThinkingToggle.checked) reasoningSummaryToggle.checked = false;
@@ -1345,7 +1538,11 @@ input.addEventListener("keydown", (event) => {
 form.addEventListener("submit", (event) => {
   event.preventDefault();
   const message = input.value.trim();
-  if (!message || !modelReady || isSending) return;
+  if (!message) {
+    if (selectedChatFiles.length) showError("Добавьте вопрос к прикреплённым файлам.");
+    return;
+  }
+  if (!modelReady || isSending) return;
   input.value = "";
   input.style.height = "auto";
   updateSendButton();

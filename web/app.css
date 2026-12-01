@@ -1024,6 +1024,92 @@ margin: 0;
 color: var(--muted);
 font-size: 11px;
 }
+.chat-attachments {
+display: flex;
+flex-wrap: wrap;
+gap: 6px;
+padding: 2px 0 8px;
+}
+.chat-attachments[hidden] {
+display: none;
+}
+.chat-attachment-chip {
+display: inline-flex;
+max-width: min(100%, 300px);
+align-items: center;
+gap: 7px;
+padding: 5px 8px;
+border: 1px solid var(--line);
+border-radius: 9px;
+color: var(--ink);
+background: var(--canvas);
+font-size: 11px;
+}
+.chat-attachment-name {
+overflow: hidden;
+text-overflow: ellipsis;
+white-space: nowrap;
+}
+.chat-attachment-state {
+flex: 0 0 auto;
+color: var(--muted);
+}
+.chat-attachment-remove {
+display: grid;
+width: 20px;
+height: 20px;
+flex: 0 0 20px;
+place-items: center;
+padding: 0;
+border: 0;
+border-radius: 50%;
+color: var(--muted);
+background: transparent;
+cursor: pointer;
+font-size: 15px;
+}
+.chat-attachment-remove:hover {
+color: var(--danger);
+background: var(--danger-soft);
+}
+.message-attachment-list {
+display: grid;
+gap: 3px;
+margin-top: 7px;
+color: var(--muted);
+font-size: 11px;
+}
+.attach-file-button {
+display: grid;
+width: 36px;
+height: 36px;
+flex: 0 0 36px;
+place-items: center;
+padding: 0;
+border: 1px solid var(--line);
+border-radius: 10px;
+color: var(--muted);
+background: var(--canvas);
+cursor: pointer;
+}
+.attach-file-button:hover:not(:disabled) {
+border-color: var(--ink);
+color: var(--ink);
+background: var(--panel);
+}
+.attach-file-button:disabled {
+cursor: not-allowed;
+opacity: .5;
+}
+.attach-file-button svg {
+width: 18px;
+height: 18px;
+fill: none;
+stroke: currentColor;
+stroke-linecap: round;
+stroke-linejoin: round;
+stroke-width: 1.8;
+}
 .privacy-lock {
 display: grid;
 width: 16px;

@@ -15,6 +15,7 @@ import zipfile
 SUPPORTED_SUFFIXES = {".txt", ".md", ".csv", ".json"}
 MAX_KNOWLEDGE_FILES = 100
 MAX_UPLOAD_FILE_BYTES = 50 * 1024 * 1024
+MAX_CHAT_ATTACHMENT_CHARS = 8_000
 MAX_KNOWLEDGE_BYTES = 100 * 1024 * 1024
 MAX_KNOWLEDGE_CHUNKS = 55_000
 DEFAULT_CHUNK_SIZE = 2000
@@ -262,6 +263,30 @@ class LocalKnowledgeBase:
             source_data=data if suffix in {".docx", ".xlsx"} else None,
             max_content_bytes=MAX_UPLOAD_FILE_BYTES,
         )
+
+    @staticmethod
+    def extract_attachment_text(
+        name: str,
+        data: bytes,
+        *,
+        max_characters: int = MAX_CHAT_ATTACHMENT_CHARS,
+    ) -> tuple[str, bool]:
+        safe_name = Path(name).name.strip()
+        suffix = Path(safe_name).suffix.lower()
+        if not safe_name or suffix not in {".txt", ".docx", ".xlsx"}:
+            raise ValueError("Для чата поддерживаются только TXT, DOCX и XLSX.")
+        if len(data) > MAX_UPLOAD_FILE_BYTES:
+            raise KnowledgeBaseLimitError("Файл должен быть не больше 50 МБ.")
+        if max_characters < 1:
+            raise ValueError("Лимит текста вложения должен быть положительным.")
+        if suffix == ".txt":
+            text = data.decode("utf-8-sig")
+        else:
+            text = LocalKnowledgeBase._extract_office_text(data, suffix)
+        if not text.strip():
+            raise ValueError("В файле не найден текст.")
+        was_truncated = len(text) > max_characters
+        return text[:max_characters], was_truncated
 
     @staticmethod
     def _extract_office_text(data: bytes, suffix: str) -> str:

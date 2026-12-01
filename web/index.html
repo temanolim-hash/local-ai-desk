@@ -372,6 +372,8 @@
         <div class="error-banner" id="error-banner" role="alert" hidden></div>
 
         <form class="composer" id="chat-form">
+          <div class="chat-attachments" id="chat-attachments" aria-live="polite" hidden></div>
+          <input class="visually-hidden" id="chat-file-input" type="file" accept=".txt,.docx,.xlsx" multiple>
           <label class="visually-hidden" for="message-input">Ваше сообщение</label>
           <textarea id="message-input" name="message" rows="1" maxlength="20000" placeholder="Напишите сообщение…" autocomplete="off"></textarea>
           <div class="composer-bottom">
@@ -398,6 +400,9 @@
               </label>
             </div>
             <div class="composer-controls">
+              <button class="attach-file-button" id="attach-file-button" type="button" aria-label="Прикрепить файл" title="Прикрепить файл (или вставьте из буфера обмена)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m20.2 11.3-8.7 8.7a5.2 5.2 0 0 1-7.4-7.4l9.1-9.1a3.5 3.5 0 0 1 4.9 4.9l-9.1 9.1a1.8 1.8 0 0 1-2.5-2.5l8.4-8.4"></path></svg>
+              </button>
               <span class="key-hint">Enter — отправить</span>
               <button class="stop-button" id="stop-button" type="button" aria-label="Остановить ответ" hidden>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="1"></rect></svg>

@@ -130,6 +130,7 @@ class LocalKnowledgeBaseTests(unittest.TestCase):
             )
             self.assertIn("Текст из Word", knowledge.read_text("документ.txt"))
             self.assertIn("Ячейка Excel", knowledge.read_text("таблица.txt"))
+
             self.assertEqual(
                 knowledge.retrieve("Ячейка Excel")[0]["source"],
                 "таблица.xlsx, лист 1",
@@ -187,6 +188,25 @@ class LocalKnowledgeBaseTests(unittest.TestCase):
 
             self.assertTrue(knowledge.delete(renamed))
             self.assertFalse((knowledge.originals_directory / f"{renamed}.docx").exists())
+
+    def test_extract_attachment_text_reads_txt_without_saving_it(self):
+        text, truncated = LocalKnowledgeBase.extract_attachment_text(
+            "вложение.txt",
+            "\ufeffТекст".encode("utf-8"),
+        )
+
+        self.assertEqual(text, "Текст")
+        self.assertFalse(truncated)
+
+    def test_extract_attachment_text_reports_truncation(self):
+        text, truncated = LocalKnowledgeBase.extract_attachment_text(
+            "вложение.txt",
+            b"abcdef",
+            max_characters=3,
+        )
+
+        self.assertEqual(text, "abc")
+        self.assertTrue(truncated)
 
     def test_import_rejects_unsupported_and_invalid_files(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -306,6 +326,7 @@ class FakeWebAssistant:
     def __init__(self):
         self.conversation = []
         self.selected_agent_id = "consultant"
+        self.attachments = []
 
     def stream_reply(
         self,
@@ -313,8 +334,10 @@ class FakeWebAssistant:
         cancellation=None,
         knowledge_base=None,
         agent_id="consultant",
+        attachments=None,
     ):
         self.selected_agent_id = agent_id
+        self.attachments = attachments or []
         yield "Локальный "
         yield "ответ."
         if cancellation is not None and cancellation.cancelled:
@@ -1524,6 +1547,36 @@ class WebAPITests(unittest.TestCase):
             self.assertEqual(error.exception.code, 429)
             error.exception.close()
 
+    def test_chat_attachment_endpoint_extracts_txt_for_the_current_turn(self):
+        upload_request = Request(
+            f"{self.base_url}/api/chat/attachment",
+            data=json.dumps({
+                "name": "заметка.txt",
+                "content": base64.b64encode("Текст из файла".encode()).decode(),
+            }).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urlopen(upload_request) as response:
+            attachment = json.load(response)
+
+        self.assertEqual(attachment["name"], "заметка.txt")
+        self.assertEqual(attachment["content"], "Текст из файла")
+        self.assertFalse(attachment["truncated"])
+
+        chat_request = Request(
+            f"{self.base_url}/api/chat",
+            data=json.dumps({
+                "message": "Кратко перескажи файл",
+                "attachments": [attachment],
+            }).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urlopen(chat_request) as response:
+            self.assertIn('"type":"done"', response.read().decode())
+        self.assertEqual(self.runtime.assistant.attachments, [attachment])
+
     def test_chat_rejects_malformed_and_oversized_history(self):
         def send_chat(history):
             request = Request(
@@ -1931,6 +1984,7 @@ class WebAPITests(unittest.TestCase):
                 cancellation=None,
                 knowledge_base=None,
                 agent_id="consultant",
+                attachments=None,
             ):
                 self.selected_agent_id = agent_id
                 generation_started.set()
@@ -2069,6 +2123,7 @@ class WebAPITests(unittest.TestCase):
                 cancellation=None,
                 knowledge_base=None,
                 agent_id="consultant",
+                attachments=None,
             ):
                 self.selected_agent_id = agent_id
                 raise RuntimeError("model failed")
@@ -2098,6 +2153,7 @@ class WebAPITests(unittest.TestCase):
                 cancellation=None,
                 knowledge_base=None,
                 agent_id="consultant",
+                attachments=None,
             ):
                 self.selected_agent_id = agent_id
                 yield "Часть ответа"
