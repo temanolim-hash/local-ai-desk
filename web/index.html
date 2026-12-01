@@ -303,14 +303,18 @@
             <button class="knowledge-close" id="knowledge-close" type="button" aria-label="Закрыть">×</button>
           </div>
           <label for="knowledge-name">Название</label>
-          <input id="knowledge-name" name="name" maxlength="120" placeholder="Например, Регламент маркировки" autocomplete="off" required>
-          <p class="knowledge-hint">Расширение файла система добавит автоматически.</p>
+          <input id="knowledge-name" name="name" maxlength="120" placeholder="Например, Регламент маркировки" autocomplete="off">
+          <p class="knowledge-hint">При ручном вводе расширение .md добавляется автоматически.</p>
           <label for="knowledge-upload">Загрузить TXT, Word или Excel</label>
           <input id="knowledge-upload" name="upload" type="file" accept=".txt,.docx,.xlsx">
-          <p class="knowledge-hint">Максимальный размер файла — 2 МБ.</p>
+          <p class="knowledge-hint">Выберите файл и нажмите «Загрузить файл»: название возьмётся из его имени, данные — из содержимого. Поля ниже заполнять не нужно. Максимальный размер — 50 МБ.</p>
+          <div class="knowledge-upload-progress" id="knowledge-upload-progress" hidden>
+            <p class="knowledge-upload-status" id="knowledge-upload-status" role="status" aria-live="polite"></p>
+            <progress id="knowledge-upload-meter" max="100" value="0" aria-label="Прогресс загрузки файла"></progress>
+          </div>
           <p class="knowledge-hint" id="knowledge-edit-hint"></p>
           <label for="knowledge-content">Данные базы</label>
-          <textarea id="knowledge-content" name="content" rows="12" maxlength="2000000" placeholder="Введите или отредактируйте данные…" required></textarea>
+          <textarea id="knowledge-content" name="content" rows="12" maxlength="2000000" placeholder="Введите или отредактируйте данные…"></textarea>
           <p class="knowledge-form-error" id="knowledge-form-error" role="alert" hidden></p>
           <div class="knowledge-stats" aria-live="polite">
             <span>Символов: <output id="knowledge-character-count">0</output></span>

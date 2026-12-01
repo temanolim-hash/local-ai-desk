@@ -13,6 +13,14 @@ import run
 
 
 class RunLauncherTests(unittest.TestCase):
+    def test_ctrl_c_while_waiting_for_assistant_exits_without_traceback(self):
+        with patch.object(
+            run.subprocess,
+            "call",
+            side_effect=KeyboardInterrupt,
+        ):
+            self.assertEqual(run._call_assistant(["assistant.py"]), 130)
+
     def test_launcher_passes_default_response_token_limit(self):
         profile = run.HardwareProfile(
             "Linux",

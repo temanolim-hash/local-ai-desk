@@ -66,6 +66,12 @@ const knowledgePreviewBackButton = document.querySelector("#knowledge-preview-ba
 const knowledgeDialog = document.querySelector("#knowledge-dialog");
 const knowledgeForm = document.querySelector("#knowledge-form");
 const knowledgeUpload = document.querySelector("#knowledge-upload");
+const knowledgeSubmitButton = knowledgeForm.querySelector('button[type="submit"]');
+const knowledgeCloseButton = document.querySelector("#knowledge-close");
+const knowledgeCancelButton = document.querySelector("#knowledge-cancel");
+const knowledgeUploadProgress = document.querySelector("#knowledge-upload-progress");
+const knowledgeUploadStatus = document.querySelector("#knowledge-upload-status");
+const knowledgeUploadMeter = document.querySelector("#knowledge-upload-meter");
 const knowledgeName = document.querySelector("#knowledge-name");
 const knowledgeContent = document.querySelector("#knowledge-content");
 const knowledgeDialogTitle = document.querySelector("#knowledge-dialog-title");
@@ -103,6 +109,8 @@ const CONVERSATIONS_KEY = "local-assistant-conversations-v1";
 let conversations = [];
 let activeConversationId = null;
 let editingKnowledgeName = null;
+let selectedKnowledgeFile = null;
+let isKnowledgeUploadPending = false;
 let pendingKnowledgeDeleteName = null;
 let knowledgeDocuments = [];
 const selectedKnowledgeNames = new Set();
@@ -142,6 +150,53 @@ async function apiFetch(url, options = {}) {
     }
   }
   return response;
+}
+
+function apiUploadWithProgress(url, body, onProgress) {
+  return new Promise((resolve, reject) => {
+    const send = () => {
+      const request = new XMLHttpRequest();
+      request.open("POST", url);
+      request.setRequestHeader("Content-Type", "application/json");
+      if (apiToken) request.setRequestHeader("Authorization", `Bearer ${apiToken}`);
+      request.upload.addEventListener("progress", (event) => {
+        onProgress(event.lengthComputable ? event.loaded / event.total : null);
+      });
+      request.addEventListener("load", () => {
+        if (request.status === 401 && !apiAuthenticationPrompted) {
+          apiAuthenticationPrompted = true;
+          const token = window.prompt("Введите API Bearer-токен:");
+          if (token) {
+            apiToken = token;
+            send();
+            return;
+          }
+        }
+        if (request.status === 0) {
+          reject(new Error("Не удалось соединиться с сервером."));
+          return;
+        }
+        try {
+          const payload = JSON.parse(request.responseText);
+          resolve({
+            ok: request.status >= 200 && request.status < 300,
+            json: async () => payload,
+          });
+        } catch {
+          reject(new Error("Сервер вернул некорректный ответ."));
+        }
+      });
+      request.addEventListener("error", () => {
+        reject(new Error("Ошибка сети при загрузке файла."));
+      });
+      request.addEventListener("abort", () => {
+        reject(new Error("Загрузка файла была прервана."));
+      });
+      request.send(body);
+    };
+
+    send();
+  });
 }
 
 function applyTheme(theme) {
@@ -684,7 +739,11 @@ function scrollToLatest() {
 }
 
 function appendInlineMarkdown(parent, text) {
-  const pattern = /(?<citation>\[([^\],\n]+?\.(?:txt|md|csv|json|docx|xlsx)(?:,\s*лист\s+\d+)?)\])|(?<link>\[([^\]]+)\]\((https?:\/\/[^\s)]+)\))|(?<strong>\*\*([^*]+)\*\*|__([^_]+)__)|(?<code>`([^`\n]+)`)|(?<emphasis>\*([^*\n]+)\*|_([^_\n]+)_)/gi;
+  const fileReference = String.raw`[\p{L}\p{N}_().-][\p{L}\p{N}_ ().-]*\.(?:txt|md|csv|json|docx|xlsx)(?:,\s*лист\s+\d+)?`;
+  const pattern = new RegExp(
+    String.raw`(?<citation>\[(${fileReference})\])|(?<plainCitation>${fileReference})(?=$|[\s,;:!?])|(?<link>\[([^\]]+)\]\((https?:\/\/[^\s)]+)\))|(?<strong>\*\*([^*]+)\*\*|__([^_]+)__)|(?<code>\x60([^\x60\n]+)\x60)|(?<emphasis>\*([^*\n]+)\*|_([^_\n]+)_)`,
+    "giu",
+  );
   let offset = 0;
   for (const match of text.matchAll(pattern)) {
     const index = match.index ?? 0;
@@ -692,8 +751,10 @@ function appendInlineMarkdown(parent, text) {
 
     let node;
     const groups = match.groups;
-    if (groups.citation !== undefined) {
-      const citation = groups.citation.slice(1, -1);
+    if (groups.citation !== undefined || groups.plainCitation !== undefined) {
+      const citation = groups.citation !== undefined
+        ? groups.citation.slice(1, -1)
+        : groups.plainCitation;
       const citationParts = citation.match(
         /^(.+\.(?:txt|md|csv|json|docx|xlsx))(?:,\s*лист\s+(\d+))?$/i,
       );
@@ -1503,6 +1564,16 @@ function updateKnowledgeStats() {
   knowledgeExpectedSize.value = formatKnowledgeSize(new TextEncoder().encode(content).length);
 }
 
+function updateKnowledgeUploadProgress(message, fraction = null) {
+  knowledgeUploadProgress.hidden = !message;
+  knowledgeUploadStatus.textContent = message;
+  if (fraction === null) {
+    knowledgeUploadMeter.removeAttribute("value");
+  } else {
+    knowledgeUploadMeter.value = Math.max(0, Math.min(100, fraction * 100));
+  }
+}
+
 function setKnowledgeDatabaseError(message) {
   knowledgeDatabaseError.textContent = message;
   knowledgeDatabaseError.hidden = !message;
@@ -1510,6 +1581,13 @@ function setKnowledgeDatabaseError(message) {
 
 async function openKnowledgeEditor(documentInfo = null) {
   knowledgeForm.reset();
+  selectedKnowledgeFile = null;
+  knowledgeName.readOnly = false;
+  knowledgeSubmitButton.textContent = "Сохранить";
+  knowledgeSubmitButton.disabled = false;
+  knowledgeCloseButton.disabled = false;
+  knowledgeCancelButton.disabled = false;
+  updateKnowledgeUploadProgress("", 0);
   knowledgeFormError.textContent = "";
   knowledgeFormError.hidden = true;
   editingKnowledgeName = null;
@@ -1766,46 +1844,125 @@ knowledgeSelectAll.addEventListener("change", () => {
 });
 knowledgeAddButton.addEventListener("click", () => openKnowledgeEditor());
 knowledgeContent.addEventListener("input", updateKnowledgeStats);
-knowledgeUpload.addEventListener("change", async () => {
+knowledgeUpload.addEventListener("change", () => {
   const file = knowledgeUpload.files?.[0];
+  selectedKnowledgeFile = null;
+  knowledgeName.readOnly = false;
+  knowledgeSubmitButton.textContent = "Сохранить";
+  updateKnowledgeUploadProgress("", 0);
   if (!file) return;
-  if (file.size > 2_000_000) {
-    knowledgeFormError.textContent = "Размер файла не должен превышать 2 МБ.";
+  if (file.size > 50 * 1024 * 1024) {
+    knowledgeFormError.textContent = "Размер файла не должен превышать 50 МБ.";
     knowledgeFormError.hidden = false;
     knowledgeUpload.value = "";
     return;
   }
 
+  selectedKnowledgeFile = file;
+  knowledgeName.value = file.name;
+  knowledgeName.readOnly = true;
+  knowledgeContent.value = "";
+  updateKnowledgeStats();
   knowledgeFormError.textContent = "";
   knowledgeFormError.hidden = true;
-  try {
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    let binary = "";
-    for (let offset = 0; offset < bytes.length; offset += 32_768) {
-      binary += String.fromCharCode(...bytes.subarray(offset, offset + 32_768));
-    }
-    const response = await apiFetch("/api/knowledge/upload", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: file.name, content: btoa(binary) }),
-    });
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error || "Не удалось загрузить файл.");
-    knowledgeDialog.close();
-    await loadKnowledge();
-  } catch (error) {
-    knowledgeFormError.textContent = error.message;
-    knowledgeFormError.hidden = false;
-  } finally {
-    knowledgeUpload.value = "";
-  }
+  knowledgeSubmitButton.textContent = "Загрузить файл";
+  updateKnowledgeUploadProgress("Файл выбран. Нажмите «Загрузить файл», чтобы продолжить.", 0);
 });
-document.querySelector("#knowledge-close").addEventListener("click", () => knowledgeDialog.close());
-document.querySelector("#knowledge-cancel").addEventListener("click", () => knowledgeDialog.close());
-knowledgeDialog.addEventListener("close", () => knowledgeAddButton.setAttribute("aria-expanded", "false"));
+knowledgeCloseButton.addEventListener("click", () => knowledgeDialog.close());
+knowledgeCancelButton.addEventListener("click", () => knowledgeDialog.close());
+knowledgeDialog.addEventListener("cancel", (event) => {
+  if (isKnowledgeUploadPending) event.preventDefault();
+});
+knowledgeDialog.addEventListener("close", () => {
+  selectedKnowledgeFile = null;
+  knowledgeUpload.value = "";
+  knowledgeName.readOnly = false;
+  knowledgeSubmitButton.textContent = "Сохранить";
+  updateKnowledgeUploadProgress("", 0);
+  knowledgeAddButton.setAttribute("aria-expanded", "false");
+});
 
 knowledgeForm.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (selectedKnowledgeFile) {
+    if (isKnowledgeUploadPending) return;
+    const file = selectedKnowledgeFile;
+    isKnowledgeUploadPending = true;
+    knowledgeSubmitButton.disabled = true;
+    knowledgeCloseButton.disabled = true;
+    knowledgeCancelButton.disabled = true;
+    updateKnowledgeUploadProgress("Подготовка файла к отправке…");
+    try {
+      const base64 = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.addEventListener("progress", (progressEvent) => {
+          if (!progressEvent.lengthComputable) return;
+          const progress = progressEvent.loaded / progressEvent.total;
+          updateKnowledgeUploadProgress(
+            `Подготовка файла: ${Math.round(progress * 100)}%`,
+            progress,
+          );
+        });
+        reader.addEventListener("load", () => {
+          const dataUrl = String(reader.result || "");
+          const separator = dataUrl.indexOf(",");
+          if (separator < 0) {
+            reject(new Error("Не удалось подготовить файл к отправке."));
+            return;
+          }
+          resolve(dataUrl.slice(separator + 1));
+        });
+        reader.addEventListener("error", () => {
+          reject(reader.error || new Error("Не удалось прочитать файл."));
+        });
+        reader.addEventListener("abort", () => {
+          reject(new Error("Чтение файла было прервано."));
+        });
+        reader.readAsDataURL(file);
+      });
+
+      updateKnowledgeUploadProgress("Подготовка запроса к отправке…");
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      const requestBody = JSON.stringify({ name: file.name, content: base64 });
+      updateKnowledgeUploadProgress("Отправка файла на сервер: 0%", 0);
+      const response = await apiUploadWithProgress(
+        "/api/knowledge/upload",
+        requestBody,
+        (progress) => {
+          if (progress === null) {
+            updateKnowledgeUploadProgress("Отправка файла на сервер…");
+          } else if (progress >= 1) {
+            updateKnowledgeUploadProgress(
+              "Файл передан. Сервер извлекает данные и сохраняет их…",
+              1,
+            );
+          } else {
+            updateKnowledgeUploadProgress(
+              `Отправка файла на сервер: ${Math.round(progress * 100)}%`,
+              progress,
+            );
+          }
+        },
+      );
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Не удалось загрузить файл.");
+      updateKnowledgeUploadProgress("Файл успешно добавлен в базу.", 1);
+      await loadKnowledge();
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      knowledgeDialog.close();
+    } catch (error) {
+      knowledgeFormError.textContent = error.message;
+      knowledgeFormError.hidden = false;
+      updateKnowledgeUploadProgress("Загрузка не завершена. Исправьте ошибку и повторите.", null);
+    } finally {
+      isKnowledgeUploadPending = false;
+      knowledgeSubmitButton.disabled = false;
+      knowledgeCloseButton.disabled = false;
+      knowledgeCancelButton.disabled = false;
+    }
+    return;
+  }
+
   const name = knowledgeName.value.trim();
   const content = knowledgeContent.value;
   if (!name || !content.trim()) {

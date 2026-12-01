@@ -14,8 +14,9 @@ import zipfile
 
 SUPPORTED_SUFFIXES = {".txt", ".md", ".csv", ".json"}
 MAX_KNOWLEDGE_FILES = 100
-MAX_KNOWLEDGE_BYTES = 50 * 1024 * 1024
-MAX_KNOWLEDGE_CHUNKS = 10_000
+MAX_UPLOAD_FILE_BYTES = 50 * 1024 * 1024
+MAX_KNOWLEDGE_BYTES = 100 * 1024 * 1024
+MAX_KNOWLEDGE_CHUNKS = 55_000
 DEFAULT_CHUNK_SIZE = 2000
 logger = logging.getLogger("rag")
 
@@ -237,8 +238,8 @@ class LocalKnowledgeBase:
         suffix = Path(safe_name).suffix.lower()
         if not safe_name or suffix not in {".txt", ".docx", ".xlsx"}:
             raise ValueError("Поддерживаются только TXT, DOCX и XLSX-файлы.")
-        if len(data) > 2_000_000:
-            raise ValueError("Файл должен быть не больше 2 МБ.")
+        if len(data) > MAX_UPLOAD_FILE_BYTES:
+            raise KnowledgeBaseLimitError("Файл должен быть не больше 50 МБ.")
 
         try:
             if suffix == ".txt":
@@ -259,6 +260,7 @@ class LocalKnowledgeBase:
             content,
             source_name=safe_name if suffix in {".docx", ".xlsx"} else None,
             source_data=data if suffix in {".docx", ".xlsx"} else None,
+            max_content_bytes=MAX_UPLOAD_FILE_BYTES,
         )
 
     @staticmethod
@@ -352,6 +354,7 @@ class LocalKnowledgeBase:
         previous_name: str | None = None,
         source_name: str | None = None,
         source_data: bytes | None = None,
+        max_content_bytes: int = 2_000_000,
     ) -> str:
         safe_name = Path(name).name.strip()
         if not safe_name:
@@ -388,8 +391,11 @@ class LocalKnowledgeBase:
         suffix = Path(safe_name).suffix.lower()
         if suffix not in SUPPORTED_SUFFIXES:
             raise ValueError("Поддерживаются только TXT, MD, CSV и JSON-файлы.")
-        if len(content.encode("utf-8")) > 2_000_000:
-            raise ValueError("Документ должен быть не больше 2 МБ.")
+        if len(content.encode("utf-8")) > max_content_bytes:
+            raise ValueError(
+                f"Документ должен быть не больше "
+                f"{_format_size_limit(max_content_bytes)}."
+            )
         if not content.strip():
             raise ValueError("Документ пуст.")
 

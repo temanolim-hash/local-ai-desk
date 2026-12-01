@@ -76,6 +76,14 @@ def _venv_python() -> Path:
     return VENV_DIR / "bin" / "python"
 
 
+def _call_assistant(command: list[str]) -> int:
+    try:
+        return subprocess.call(command, cwd=ROOT_DIR)
+    except KeyboardInterrupt:
+        logger.info("Ожидание assistant прервано пользователем (Ctrl+C).")
+        return 130
+
+
 def _run_logged_command(
     command: list[str],
     *,
@@ -1164,13 +1172,12 @@ def main(argv: list[str] | None = None) -> int:
                 import assistant
 
                 return assistant.main(args)
-            return subprocess.call(
+            return _call_assistant(
                 [
                     str(_venv_python()),
                     str(RESOURCE_ROOT / "assistant.py"),
                     *args,
-                ],
-                cwd=ROOT_DIR,
+                ]
             )
         model_path, is_default_model = _select_model(launcher_args.model)
         print("[ЭТАП] Определение оборудования", flush=True)
@@ -1310,7 +1317,7 @@ def main(argv: list[str] | None = None) -> int:
             str(RESOURCE_ROOT / "assistant.py"),
             *assistant_args,
         ]
-        return subprocess.call(command, cwd=ROOT_DIR)
+        return _call_assistant(command)
     except (OSError, RuntimeError) as error:
         logger.exception("Подготовка запуска завершилась ошибкой.")
         print(f"Ошибка подготовки запуска: {error}", file=sys.stderr)

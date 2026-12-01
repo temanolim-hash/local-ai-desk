@@ -1744,13 +1744,65 @@ class WebAPITests(unittest.TestCase):
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
+            with self.assertLogs(
+                "local_assistant.assistant",
+                level="INFO",
+            ) as log_records:
+                with patch("assistant.KNOWLEDGE_BASE", knowledge):
+                    with urlopen(request) as response:
+                        payload = json.load(response)
+
+            self.assertEqual(response.status, 201)
+            self.assertEqual(payload["name"], "загруженный.txt")
+            self.assertEqual(knowledge.read_text(payload["name"]), "Текст файла")
+            self.assertTrue(any(
+                "Knowledge file upload started" in message
+                for message in log_records.output
+            ))
+            self.assertTrue(any(
+                "Knowledge file upload completed" in message
+                for message in log_records.output
+            ))
+
+    def test_knowledge_upload_accepts_files_larger_than_two_megabytes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            knowledge = LocalKnowledgeBase(Path(directory))
+            file_bytes = b"x" * 2_100_000
+            request = Request(
+                f"{self.base_url}/api/knowledge/upload",
+                data=json.dumps({
+                    "name": "large.txt",
+                    "content": base64.b64encode(file_bytes).decode("ascii"),
+                }).encode(),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
             with patch("assistant.KNOWLEDGE_BASE", knowledge):
                 with urlopen(request) as response:
                     payload = json.load(response)
 
             self.assertEqual(response.status, 201)
-            self.assertEqual(payload["name"], "загруженный.txt")
-            self.assertEqual(knowledge.read_text(payload["name"]), "Текст файла")
+            self.assertEqual(payload["name"], "large.txt")
+            self.assertEqual(knowledge.documents()[0]["source_bytes"], len(file_bytes))
+
+    def test_knowledge_upload_rejects_files_over_configured_limit(self):
+        request = Request(
+            f"{self.base_url}/api/knowledge/upload",
+            data=json.dumps({
+                "name": "too-large.txt",
+                "content": base64.b64encode(b"12345").decode("ascii"),
+            }).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with (
+            patch("assistant.MAX_UPLOAD_FILE_BYTES", 4),
+            self.assertRaises(HTTPError) as error,
+        ):
+            urlopen(request)
+
+        self.assertEqual(error.exception.code, 413)
+        error.exception.close()
 
     def test_knowledge_api_exposes_inventory_and_downloads_original_files(self):
         with tempfile.TemporaryDirectory() as directory:
