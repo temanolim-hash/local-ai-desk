@@ -38,6 +38,29 @@ C++-компилятор и соответствующий GPU SDK; при ош�
 передавать дополнительные параметры `assistant.py`, например
 `./start.sh --terminal`.
 
+## Графический лаунчер Windows
+
+Обычным пользователям не нужно устанавливать Python: скачайте ZIP приложения
+из раздела **Releases**, распакуйте его и запустите
+`TelegramGameAssistant.exe` двойным щелчком. При первом запуске приложение
+подготовит `llama-server` и модель; их файлы и рабочие данные будут храниться
+рядом с `.exe`. Защитник Windows может показать предупреждение для приложения,
+не подписанного сертификатом издателя.
+
+Разработчикам для пересборки нужны Windows и Python 3.11 или новее. Из корня
+репозитория выполните:
+
+```powershell
+python -m pip install -r requirements-dev.txt
+python scripts/generate_icon.py
+python -m unittest discover -s tests -q
+python build_exe.py
+```
+
+Готовый файл появится в `dist/TelegramGameAssistant.exe`. GitHub Actions
+собирает ZIP автоматически при запуске workflow и прикладывает его к Release
+для тега `v*`.
+
 ## Подготовка
 
 ### Windows с AMD GPU (Vulkan)

@@ -13,6 +13,18 @@ import run
 
 
 class RunLauncherTests(unittest.TestCase):
+    def test_frozen_launcher_skips_venv_and_dependency_installation(self):
+        with (
+            patch.object(run, "IS_FROZEN", True),
+            patch.object(run.venv, "EnvBuilder") as env_builder,
+            patch.object(run.subprocess, "run") as subprocess_run,
+        ):
+            self.assertIsNone(run.ensure_venv([]))
+            run.install_requirements()
+
+        env_builder.assert_not_called()
+        subprocess_run.assert_not_called()
+
     def test_selects_threads_based_on_cpu_count_and_available_ram(self):
         with (
             patch.object(run.platform, "system", return_value="Linux"),
@@ -174,8 +186,9 @@ class RunLauncherTests(unittest.TestCase):
             archive_path = root / "release.zip"
             destination = root / "staging"
             destination.mkdir()
+            server_filename = "llama-server.exe" if run.os.name == "nt" else "llama-server"
             with zipfile.ZipFile(archive_path, "w") as archive:
-                archive.writestr("release/bin/llama-server", b"server")
+                archive.writestr(f"release/bin/{server_filename}", b"server")
                 archive.writestr("release/bin/libllama.so.1", b"library")
                 archive.writestr("release/other/unused.dll", b"unused")
                 archive.writestr("../escaped.dll", b"unsafe")
@@ -186,7 +199,7 @@ class RunLauncherTests(unittest.TestCase):
                 archive_name="bin-win-cpu-x64.zip",
             )
 
-            self.assertEqual((destination / "llama-server").read_bytes(), b"server")
+            self.assertEqual((destination / server_filename).read_bytes(), b"server")
             self.assertEqual((destination / "libllama.so.1").read_bytes(), b"library")
             self.assertFalse((destination / "unused.dll").exists())
             self.assertFalse((root / "escaped.dll").exists())

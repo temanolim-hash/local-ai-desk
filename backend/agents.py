@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import sys
 import uuid
 from pathlib import Path
 from typing import Protocol
@@ -8,7 +9,11 @@ from typing import Protocol
 from docx import Document
 
 
-ROOT_DIR = Path(__file__).resolve().parents[1]
+ROOT_DIR = (
+    Path(sys.executable).resolve().parent
+    if getattr(sys, "frozen", False)
+    else Path(__file__).resolve().parents[1]
+)
 GENERATED_DIR = ROOT_DIR / "data" / "generated"
 
 AGENTS: dict[str, dict[str, object]] = {

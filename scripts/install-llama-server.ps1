@@ -1,19 +1,25 @@
 $ErrorActionPreference = "Stop"
 
-$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$scriptRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$repoRoot = if ($env:ASSISTANT_APP_ROOT) {
+    [System.IO.Path]::GetFullPath($env:ASSISTANT_APP_ROOT)
+}
+else {
+    $scriptRoot
+}
 $sourceDir = Join-Path $repoRoot ".build\llama.cpp"
 $installDir = Join-Path $repoRoot "bin"
 $version = "v1.1.0"
 
 function Invoke-ProjectPython([string[]]$Arguments) {
     if ($env:PYTHON) {
-        & $env:PYTHON (Join-Path $repoRoot "run.py") @Arguments
+        & $env:PYTHON (Join-Path $scriptRoot "run.py") @Arguments
     }
     elseif (Get-Command "py" -ErrorAction SilentlyContinue) {
-        & py -3 (Join-Path $repoRoot "run.py") @Arguments
+        & py -3 (Join-Path $scriptRoot "run.py") @Arguments
     }
     else {
-        & python (Join-Path $repoRoot "run.py") @Arguments
+        & python (Join-Path $scriptRoot "run.py") @Arguments
     }
     return $LASTEXITCODE
 }
@@ -110,9 +116,11 @@ foreach ($backend in $backends) {
         -Destination (Join-Path $installDir "llama-server.exe") -Force
     Get-ChildItem -Path $server.DirectoryName -Filter "*.dll" -File |
         Copy-Item -Destination $installDir -Force
-    $recordStatus = Invoke-ProjectPython @("--record-compiled")
-    if ($recordStatus -ne 0) {
-        throw "Не удалось записать профиль установленной сборки."
+    if ($env:ASSISTANT_FROZEN -ne "1") {
+        $recordStatus = Invoke-ProjectPython @("--record-compiled")
+        if ($recordStatus -ne 0) {
+            throw "Не удалось записать профиль установленной сборки."
+        }
     }
     Write-Host "llama-server ($backend) установлен в $installDir"
     exit 0

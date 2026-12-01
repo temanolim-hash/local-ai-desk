@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+script_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+repo_root="${ASSISTANT_APP_ROOT:-$script_root}"
 source_dir="$repo_root/.build/llama.cpp"
 install_dir="$repo_root/bin"
 version="v1.1.0"
@@ -11,7 +12,7 @@ architecture="$(uname -m)"
 if [[ "${ASSISTANT_SKIP_PREBUILT:-0}" != "1" ]]; then
     python_bin="${PYTHON:-python3}"
     if command -v "$python_bin" >/dev/null 2>&1 \
-        && "$python_bin" "$repo_root/run.py" --prebuilt-only; then
+        && "$python_bin" "$script_root/run.py" --prebuilt-only; then
         exit 0
     fi
     printf 'No compatible binary release found; falling back to source compilation.\n' >&2
@@ -123,8 +124,9 @@ build_server() {
 for backend in "${backends[@]}"; do
     if build_server "$backend"; then
         python_bin="${PYTHON:-python3}"
-        if command -v "$python_bin" >/dev/null 2>&1; then
-            "$python_bin" "$repo_root/run.py" --record-compiled
+        if [[ "${ASSISTANT_FROZEN:-0}" != "1" ]] \
+            && command -v "$python_bin" >/dev/null 2>&1; then
+            "$python_bin" "$script_root/run.py" --record-compiled
         fi
         exit 0
     fi

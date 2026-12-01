@@ -26,7 +26,13 @@ import venv
 import zipfile
 
 
-ROOT_DIR = Path(__file__).resolve().parent
+IS_FROZEN = bool(getattr(sys, "frozen", False))
+RESOURCE_ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+ROOT_DIR = (
+    Path(sys.executable).resolve().parent
+    if IS_FROZEN
+    else Path(__file__).resolve().parent
+)
 VENV_DIR = ROOT_DIR / ".venv"
 REQUIREMENTS_FILE = ROOT_DIR / "requirements.txt"
 PROFILE_FILE = ROOT_DIR / "hardware_profile.json"
@@ -58,6 +64,8 @@ class ServerInstallation:
 
 
 def _venv_python() -> Path:
+    if IS_FROZEN:
+        return Path(sys.executable)
     if os.name == "nt":
         return VENV_DIR / "Scripts" / "python.exe"
     return VENV_DIR / "bin" / "python"
@@ -72,6 +80,8 @@ def _is_project_venv() -> bool:
 
 def ensure_venv(argv: list[str]) -> int | None:
     """Create the project venv and re-execute this script inside it."""
+    if IS_FROZEN:
+        return None
     if _is_project_venv():
         return None
 
@@ -91,6 +101,8 @@ def ensure_venv(argv: list[str]) -> int | None:
 
 
 def install_requirements() -> None:
+    if IS_FROZEN:
+        return
     if not REQUIREMENTS_FILE.is_file():
         raise RuntimeError(f"Не найден файл зависимостей: {REQUIREMENTS_FILE}")
 
@@ -824,16 +836,19 @@ def install_server(profile: HardwareProfile) -> ServerInstallation:
             "-ExecutionPolicy",
             "Bypass",
             "-File",
-            str(ROOT_DIR / "scripts" / "install-llama-server.ps1"),
+            str(RESOURCE_ROOT / "scripts" / "install-llama-server.ps1"),
         ]
     else:
         command = [
             "bash",
-            str(ROOT_DIR / "scripts" / "install-llama-server.sh"),
+            str(RESOURCE_ROOT / "scripts" / "install-llama-server.sh"),
         ]
     environment = os.environ.copy()
     environment["ASSISTANT_SKIP_PREBUILT"] = "1"
     environment["PYTHON"] = sys.executable
+    environment["ASSISTANT_APP_ROOT"] = str(ROOT_DIR)
+    if IS_FROZEN:
+        environment["ASSISTANT_FROZEN"] = "1"
     print(
         "Собираю llama-server из исходников как резервный вариант.",
         flush=True,
@@ -1053,16 +1068,22 @@ def main(argv: list[str] | None = None) -> int:
         parser.add_argument("--model")
         launcher_args, assistant_args = parser.parse_known_args(args)
         if "-h" in args or "--help" in args:
+            if IS_FROZEN:
+                import assistant
+
+                return assistant.main(args)
             return subprocess.call(
                 [
                     str(_venv_python()),
-                    str(ROOT_DIR / "assistant.py"),
+                    str(RESOURCE_ROOT / "assistant.py"),
                     *args,
                 ],
                 cwd=ROOT_DIR,
             )
         model_path, is_default_model = _select_model(launcher_args.model)
+        print("[ЭТАП] Определение оборудования", flush=True)
         profile = detect_hardware()
+        print("[ЭТАП] Проверка/загрузка llama-server", flush=True)
         server = _server_executable()
         devices = _server_devices(server)
         cached_profile = _read_profile()
@@ -1094,6 +1115,7 @@ def main(argv: list[str] | None = None) -> int:
             )
 
         model_url = os.environ.get("LOCAL_LLM_MODEL_URL", "").strip()
+        print("[ЭТАП] Проверка/загрузка модели GGUF", flush=True)
         if not model_path.is_file() or model_path.stat().st_size == 0:
             if is_default_model or model_url:
                 selected_url = model_url or DEFAULT_MODEL_URL
@@ -1136,9 +1158,16 @@ def main(argv: list[str] | None = None) -> int:
         ):
             assistant_args.extend(["--gpu-layers", gpu_layers])
 
+        if IS_FROZEN:
+            print("[ЭТАП] Запуск веб-интерфейса", flush=True)
+            import assistant
+
+            return assistant.main(assistant_args)
+
+        print("[ЭТАП] Запуск веб-интерфейса", flush=True)
         command = [
             str(_venv_python()),
-            str(ROOT_DIR / "assistant.py"),
+            str(RESOURCE_ROOT / "assistant.py"),
             *assistant_args,
         ]
         return subprocess.call(command, cwd=ROOT_DIR)

@@ -1030,7 +1030,7 @@ class OfflineAssistantTests(unittest.TestCase):
             )
             with (
                 patch("assistant.IS_WINDOWS", True),
-                patch("assistant.__file__", str(project / "assistant.py")),
+                patch("assistant.APPLICATION_ROOT", project),
                 patch("assistant.shutil.which", return_value="global-llama-server"),
             ):
                 self.assertEqual(

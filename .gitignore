@@ -3,6 +3,8 @@ __pycache__/
 .pytest_cache/
 .venv/
 venv/
+/build/
+/dist/
 /.build/
 /bin/llama-server
 /bin/llama-server.exe

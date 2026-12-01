@@ -48,6 +48,13 @@ from rag import KnowledgeBaseLimitError, LocalKnowledgeBase
 
 
 IS_WINDOWS = os.name == "nt"
+IS_FROZEN = bool(getattr(sys, "frozen", False))
+APPLICATION_ROOT = (
+    Path(sys.executable).resolve().parent
+    if IS_FROZEN
+    else Path(__file__).resolve().parent
+)
+RESOURCE_ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 DEFAULT_SYSTEM_PROMPT = """Ты — старший бизнес-аналитик, работающий в локальном контуре системы маркировки «Честный ЗНАК» (ГИС МТ).
 
 Твои задачи:
@@ -74,7 +81,7 @@ DEFAULT_SYSTEM_PROMPT = """Ты — старший бизнес-аналитик
 
 DEFAULT_TEMPERATURE = 0.50
 DEFAULT_MODEL_STARTUP_TIMEOUT = 900
-MODELS_ROOT = Path(__file__).resolve().parent / "models"
+MODELS_ROOT = APPLICATION_ROOT / "models"
 DEEP_THINKING_INSTRUCTIONS = """Режим тщательной проверки:
 Перед ответом внимательно разберись в запросе, проверь согласованность ключевых выводов и отделяй подтверждённые сведения от предположений. При недостатке данных явно обозначь неопределённость. Не показывай черновик или подробную внутреннюю цепочку рассуждений; выдай только готовый ответ."""
 REASONING_SUMMARY_INSTRUCTIONS = """В конце добавь раздел **Краткое обоснование** на 1–3 пункта: укажи основные основания вывода, важные допущения или реально выполненные проверки. Не воспроизводи подробную пошаговую цепочку внутренних размышлений и не утверждай, что проверил то, чего не проверял."""
@@ -114,7 +121,7 @@ class WebInstanceLock:
     """Keeps one browser server per workspace and replaces its prior instance."""
 
     def __init__(self) -> None:
-        workspace = Path(__file__).resolve().parent
+        workspace = APPLICATION_ROOT
         identity = hashlib.sha256(os.fsencode(workspace)).hexdigest()[:16]
         self._path = Path(tempfile.gettempdir()) / f"telegram-game-{identity}.lock"
         self._file = None
@@ -255,7 +262,14 @@ class WebInstanceLock:
                 return False
             return (
                 result.returncode == 0
-                and Path(__file__).name.casefold() in result.stdout.casefold()
+                and (
+                    Path(__file__).name.casefold() in result.stdout.casefold()
+                    or (
+                        IS_FROZEN
+                        and Path(sys.executable).name.casefold()
+                        in result.stdout.casefold()
+                    )
+                )
             )
 
         try:
@@ -268,7 +282,11 @@ class WebInstanceLock:
         except (OSError, RuntimeError):
             return False
 
-        script = Path(__file__).resolve()
+        script = (
+            Path(sys.executable).resolve()
+            if IS_FROZEN
+            else Path(__file__).resolve()
+        )
         for argument in arguments:
             candidate = Path(argument)
             if not candidate.is_absolute():
@@ -840,7 +858,7 @@ class LocalModelServer:
             if configured_path.is_file() and os.access(configured_path, os.X_OK):
                 return str(configured_path)
 
-        project_root = Path(__file__).resolve().parent
+        project_root = APPLICATION_ROOT
         windows_server = project_root / "bin" / "llama-server.exe"
         if (
             IS_WINDOWS
@@ -1756,8 +1774,8 @@ RATE_LIMITS = {
     "/api/settings": (12, 60),
     "/api/settings/default-prompt": (6, 60),
 }
-WEB_ROOT = Path(__file__).resolve().parent / "web"
-KNOWLEDGE_ROOT = Path(__file__).resolve().parent / "knowledge"
+WEB_ROOT = RESOURCE_ROOT / "web"
+KNOWLEDGE_ROOT = APPLICATION_ROOT / "knowledge"
 KNOWLEDGE_BASE = LocalKnowledgeBase(KNOWLEDGE_ROOT)
 
 
@@ -2681,7 +2699,13 @@ def run_web_server(args: argparse.Namespace) -> int:
             make_web_handler(runtime),
         )
         httpd.daemon_threads = True
-        previous_sigterm = signal.signal(signal.SIGTERM, _shutdown_on_signal)
+        shutdown_signals = [signal.SIGTERM]
+        if hasattr(signal, "SIGBREAK"):
+            shutdown_signals.append(signal.SIGBREAK)
+        previous_handlers = {
+            signum: signal.signal(signum, _shutdown_on_signal)
+            for signum in shutdown_signals
+        }
         try:
             runtime.start()
             print(
@@ -2692,7 +2716,8 @@ def run_web_server(args: argparse.Namespace) -> int:
         except KeyboardInterrupt:
             print("\nЗавершение веб-чата.")
         finally:
-            signal.signal(signal.SIGTERM, previous_sigterm)
+            for signum, previous_handler in previous_handlers.items():
+                signal.signal(signum, previous_handler)
             httpd.server_close()
             runtime.stop()
     return 0
