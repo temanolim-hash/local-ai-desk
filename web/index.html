@@ -48,9 +48,10 @@
           </span>
         </button>
         <div class="topbar-actions">
-          <div class="model-status" id="model-status" data-state="loading" role="status" aria-live="polite">
+          <div class="model-status" id="model-status" data-state="select_model" role="status" aria-live="polite">
             <span class="status-dot" aria-hidden="true"></span>
-            <span id="status-label">Загрузка модели</span>
+            <span id="status-label" hidden>Загрузка модели</span>
+            <button class="model-status-select" id="select-model-button" type="button" disabled>Выбрать модель</button>
           </div>
           <button class="resource-details-button" id="resource-details-button" type="button" title="Подробнее о производительности" aria-label="Подробнее о производительности">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h16M8 16v-5m4 5V7m4 9v-7m4 7v-4"></path></svg>
@@ -65,6 +66,24 @@
           </button>
         </div>
       </header>
+
+      <dialog class="model-picker-dialog" id="model-picker-dialog" aria-labelledby="model-picker-title">
+        <form class="model-picker-form" id="model-picker-form">
+          <div class="settings-heading">
+            <div>
+              <p class="knowledge-dialog-eyebrow">ЛОКАЛЬНЫЕ МОДЕЛИ</p>
+              <h2 id="model-picker-title">Выберите модель</h2>
+            </div>
+          </div>
+          <p class="model-picker-description">Модель начнёт загружаться после выбора. Файлы моделей должны находиться в папке <code>models/</code>.</p>
+          <div class="model-picker-options" id="model-picker-options" role="radiogroup" aria-label="Доступные модели"></div>
+          <p class="settings-hint model-picker-empty" id="model-picker-empty" hidden>Модели не найдены. Добавьте файл GGUF в папку <code>models/</code>, затем перезапустите приложение.</p>
+          <p class="settings-form-error" id="model-picker-error" role="alert" hidden></p>
+          <div class="settings-actions">
+            <button class="knowledge-save" id="model-picker-start" type="submit" disabled>Загрузить модель</button>
+          </div>
+        </form>
+      </dialog>
 
       <aside class="history-sidebar" id="history-sidebar" aria-label="История общений">
         <div class="sidebar-heading">

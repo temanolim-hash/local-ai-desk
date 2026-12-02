@@ -2202,6 +2202,47 @@ class WebAPITests(unittest.TestCase):
 
 
 class WebAssistantRuntimeTests(unittest.TestCase):
+    def test_deferred_start_waits_for_model_selection(self):
+        with tempfile.TemporaryDirectory() as directory:
+            model_path = Path(directory) / "candidate.gguf"
+            model_path.touch()
+            servers = []
+
+            class FakeLocalModelServer:
+                def __init__(self, path, **kwargs):
+                    self.path = Path(path)
+                    servers.append(self)
+
+                def __enter__(self):
+                    return FakeModel()
+
+                def __exit__(self, exc_type, exc_value, traceback):
+                    return None
+
+            runtime = WebAssistantRuntime(
+                model_path,
+                context_size=1024,
+                threads=1,
+                gpu_layers=0,
+                max_tokens=20,
+                temperature=0.2,
+                system_prompt="test",
+                defer_model_load=True,
+            )
+            with patch("assistant.LocalModelServer", FakeLocalModelServer):
+                runtime.start()
+                self.assertEqual(runtime.status()["status"], "select_model")
+                self.assertEqual(servers, [])
+
+                self.assertIsNone(runtime.select_model(model_path))
+                deadline = time.monotonic() + 2
+                while runtime.status()["status"] != "ready" and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                runtime.stop()
+
+            self.assertEqual(runtime.status()["status"], "ready")
+            self.assertEqual([server.path for server in servers], [model_path])
+
     def test_status_exposes_model_token_limit_and_resource_metrics(self):
         runtime = WebAssistantRuntime(
             Path("candidate.gguf"),

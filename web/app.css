@@ -306,6 +306,96 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-
 .model-status[data-state="generating"] .status-dot {
   animation: pulse 1.4s infinite;
 }
+.model-status-select {
+  padding: 0;
+  border: 0;
+  color: var(--accent-ink);
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+}
+.model-status-select:hover {
+  text-decoration: underline;
+}
+.model-picker-dialog {
+  width: min(460px, calc(100vw - 32px));
+  max-height: min(620px, calc(100dvh - 32px));
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  color: var(--ink);
+  background: var(--panel);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, .24);
+}
+.model-picker-dialog::backdrop {
+  background: rgba(15, 20, 32, .48);
+  backdrop-filter: blur(3px);
+}
+.model-picker-form {
+  display: grid;
+  gap: 14px;
+  padding: 24px;
+}
+.model-picker-form h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.model-picker-description {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.model-picker-options {
+  display: grid;
+  gap: 8px;
+  max-height: 300px;
+  overflow: auto;
+}
+.model-picker-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--canvas);
+  cursor: pointer;
+}
+.model-picker-option:has(input:checked) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.model-picker-option input {
+  flex: 0 0 auto;
+  accent-color: var(--accent);
+}
+.model-picker-option span {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+.model-picker-option strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.model-picker-option small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.model-picker-empty {
+  margin: 0;
+  line-height: 1.5;
+}
+.model-picker-form code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--canvas);
+}
 
 /* Левая боковая панель (сайдбар) */
 .history-sidebar {

@@ -55,6 +55,7 @@ class RunLauncherTests(unittest.TestCase):
             launched_args[max_token_index + 1],
             str(run.DEFAULT_ASSISTANT_MAX_TOKENS),
         )
+        self.assertIn("--defer-model-load", launched_args)
 
     def test_frozen_launcher_skips_venv_and_dependency_installation(self):
         with (

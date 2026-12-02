@@ -1,5 +1,12 @@
 const statusPill = document.querySelector("#model-status");
 const statusLabel = document.querySelector("#status-label");
+const selectModelButton = document.querySelector("#select-model-button");
+const modelPickerDialog = document.querySelector("#model-picker-dialog");
+const modelPickerForm = document.querySelector("#model-picker-form");
+const modelPickerOptions = document.querySelector("#model-picker-options");
+const modelPickerEmpty = document.querySelector("#model-picker-empty");
+const modelPickerError = document.querySelector("#model-picker-error");
+const modelPickerStart = document.querySelector("#model-picker-start");
 const settingsModelSelect = document.querySelector("#settings-model");
 const cpuValue = document.querySelector("#cpu-value");
 const cpuChart = document.querySelector("#cpu-chart");
@@ -123,6 +130,10 @@ let knowledgeDocuments = [];
 const selectedKnowledgeNames = new Set();
 let isChangingModel = false;
 let currentMaxTokens = 256;
+let availableModelOptions = [];
+let modelPickerSelection = "";
+let isSelectingModel = false;
+let hasShownInitialModelPicker = false;
 let apiToken = "";
 let apiAuthenticationPrompted = false;
 const cpuHistory = [];
@@ -540,6 +551,7 @@ function addChatFiles(files) {
 }
 
 function renderModelOptions(models, selectedModel) {
+  availableModelOptions = models;
   const currentNames = Array.from(settingsModelSelect.options, (option) => option.value);
   const currentSelection = settingsModelSelect.value;
   const nextNames = models.map((model) => model.name);
@@ -558,6 +570,45 @@ function renderModelOptions(models, selectedModel) {
     settingsModelSelect.value = preferredSelection;
   }
   updateSendButton();
+}
+
+function renderModelPicker() {
+  modelPickerOptions.replaceChildren();
+  modelPickerEmpty.hidden = availableModelOptions.length > 0;
+  modelPickerStart.disabled = availableModelOptions.length === 0 || isSelectingModel;
+  for (const model of availableModelOptions) {
+    const label = document.createElement("label");
+    label.className = "model-picker-option";
+    const radio = document.createElement("input");
+    radio.type = "radio";
+    radio.name = "model";
+    radio.value = model.name;
+    radio.checked = model.name === modelPickerSelection;
+    radio.addEventListener("change", () => {
+      modelPickerSelection = model.name;
+      modelPickerStart.disabled = isSelectingModel;
+      modelPickerError.hidden = true;
+    });
+    const details = document.createElement("span");
+    const name = document.createElement("strong");
+    name.textContent = model.name;
+    const size = document.createElement("small");
+    size.textContent = formatKnowledgeSize(model.bytes);
+    details.append(name, size);
+    label.append(radio, details);
+    modelPickerOptions.append(label);
+  }
+}
+
+function openModelPicker() {
+  const activeModel = settingsModelSelect.value;
+  modelPickerSelection = availableModelOptions.some((model) => model.name === activeModel)
+    ? activeModel
+    : availableModelOptions[0]?.name || "";
+  modelPickerError.textContent = "";
+  modelPickerError.hidden = true;
+  renderModelPicker();
+  if (!modelPickerDialog.open) modelPickerDialog.showModal();
 }
 
 function updateResourceMetrics(resources = {}) {
@@ -778,15 +829,18 @@ function setStatus(status, error = "", loadingSeconds = 0) {
   statusPill.dataset.state = status;
   modelReady = status === "ready";
   serverGenerating = status === "generating";
+  selectModelButton.hidden = status !== "select_model";
+  selectModelButton.disabled = status !== "select_model";
+  statusLabel.hidden = status === "select_model";
   if (status === "ready") {
     statusLabel.textContent = "Модель готова";
+  } else if (status === "select_model") {
+    selectModelButton.textContent = "Выбрать модель";
   } else if (status === "generating") {
     statusLabel.textContent = "Готовит ответ";
   } else if (status === "error") {
     statusLabel.textContent = "Ошибка модели";
     if (error) showError(error);
-  } else if (status === "generating") {
-    statusLabel.textContent = "Готовит ответ";
   } else {
     statusLabel.textContent = loadingSeconds > 0
       ? `Загрузка модели · ${formatMinutesSeconds(loadingSeconds)}`
@@ -812,6 +866,10 @@ async function refreshStatus() {
     );
     if (payload.generating && !isSending) {
       statusLabel.textContent = "Готовит ответ";
+    }
+    if (payload.status === "select_model" && !hasShownInitialModelPicker) {
+      hasShownInitialModelPicker = true;
+      openModelPicker();
     }
   } catch (error) {
     setStatus("error");
@@ -1609,6 +1667,34 @@ async function openSettings() {
 }
 
 settingsButton.addEventListener("click", openSettings);
+selectModelButton.addEventListener("click", openModelPicker);
+modelPickerForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!modelPickerSelection || isSelectingModel) return;
+  isSelectingModel = true;
+  modelPickerStart.disabled = true;
+  modelPickerStart.textContent = "Запуск…";
+  modelPickerError.hidden = true;
+  try {
+    const response = await apiFetch("/api/model", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: modelPickerSelection }),
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || "Не удалось запустить модель.");
+    modelPickerDialog.close();
+    hideError();
+    await refreshStatus();
+  } catch (error) {
+    modelPickerError.textContent = error.message;
+    modelPickerError.hidden = false;
+  } finally {
+    isSelectingModel = false;
+    modelPickerStart.textContent = "Загрузить модель";
+    renderModelPicker();
+  }
+});
 settingsTemperature.addEventListener("input", updateTemperatureLabel);
 settingsDeviceMode.addEventListener("change", updateGpuControls);
 const settingsInfoButtons = document.querySelectorAll(".settings-info-button");

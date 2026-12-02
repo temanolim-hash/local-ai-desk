@@ -1290,6 +1290,11 @@ def main(argv: list[str] | None = None) -> int:
             assistant_args = ["--model", str(model_path), *assistant_args]
         elif not any(arg == "--model" or arg.startswith("--model=") for arg in assistant_args):
             assistant_args.extend(["--model", str(model_path)])
+        if (
+            "--terminal" not in assistant_args
+            and "--defer-model-load" not in assistant_args
+        ):
+            assistant_args.append("--defer-model-load")
         if not any(arg == "--threads" or arg.startswith("--threads=") for arg in assistant_args):
             assistant_args.extend(["--threads", str(profile.cpu_threads)])
         if not any(

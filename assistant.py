@@ -1571,6 +1571,7 @@ class WebAssistantRuntime:
         system_prompt: str,
         gpu_device: str | None = None,
         startup_timeout: float = DEFAULT_MODEL_STARTUP_TIMEOUT,
+        defer_model_load: bool = False,
     ) -> None:
         self._model_path = model_path
         self._context_size = context_size
@@ -1590,7 +1591,8 @@ class WebAssistantRuntime:
         self._generation_lock = threading.Lock()
         self._stop_event = threading.Event()
         self._assistant: OfflineAssistant | None = None
-        self._state = "loading"
+        self._defer_model_load = defer_model_load
+        self._state = "select_model" if defer_model_load else "loading"
         self._error = ""
         self._generating = False
         self._active_cancellation: GenerationCancellation | None = None
@@ -1606,12 +1608,20 @@ class WebAssistantRuntime:
         self._loading_started_at = time.monotonic()
 
     def start(self) -> None:
-        self._thread = threading.Thread(
-            target=self._load_model,
-            name="local-model-loader",
-            daemon=True,
-        )
-        self._thread.start()
+        if self._defer_model_load:
+            return
+        self._ensure_loader_started()
+
+    def _ensure_loader_started(self) -> None:
+        with self._lock:
+            if self._thread is not None and self._thread.is_alive():
+                return
+            self._thread = threading.Thread(
+                target=self._load_model,
+                name="local-model-loader",
+                daemon=True,
+            )
+            self._thread.start()
 
     def _load_model(self) -> None:
         while not self._stop_event.is_set():
@@ -1714,14 +1724,18 @@ class WebAssistantRuntime:
                 return "Дождитесь завершения текущего ответа перед переключением."
             if self._state == "loading":
                 return "Дождитесь завершения загрузки модели."
-            if model_path == self._model_path.resolve():
+            if model_path == self._model_path.resolve() and self._state != "select_model":
                 return None
             self._model_path = model_path
             logger.info("Выбрана модель: %s", model_path)
             self._state = "loading"
             self._error = ""
-            self._reload_event.set()
-            self._wake_event.set()
+            loader_running = self._thread is not None and self._thread.is_alive()
+            if loader_running:
+                self._reload_event.set()
+                self._wake_event.set()
+        if not loader_running:
+            self._ensure_loader_started()
         return None
 
     def settings(self) -> dict[str, object]:
@@ -1826,11 +1840,21 @@ class WebAssistantRuntime:
                 device_id,
             )
 
-            if reload_required or self._state == "error":
+            loader_running = False
+            start_deferred_loader = False
+            should_load = self._state == "select_model"
+            if reload_required or self._state == "error" or should_load:
                 self._state = "loading"
                 self._error = ""
-                self._reload_event.set()
-                self._wake_event.set()
+                loader_running = self._thread is not None and self._thread.is_alive()
+                if loader_running:
+                    self._reload_event.set()
+                    self._wake_event.set()
+                elif self._defer_model_load:
+                    start_deferred_loader = True
+                else:
+                    self._reload_event.set()
+                    self._wake_event.set()
             elif self._model is not None:
                 self._assistant = OfflineAssistant(
                     self._model,
@@ -1839,6 +1863,9 @@ class WebAssistantRuntime:
                     temperature=self._temperature,
                     context_size=self._context_size,
                 )
+                loader_running = True
+        if start_deferred_loader:
+            self._ensure_loader_started()
         return None
 
     def restore_default_system_prompt(self) -> str | None:
@@ -3161,6 +3188,7 @@ def run_web_server(args: argparse.Namespace) -> int:
             temperature=args.temperature,
             system_prompt=args.system_prompt,
             startup_timeout=args.startup_timeout,
+            defer_model_load=args.defer_model_load,
         )
         httpd = ThreadingHTTPServer(
             (args.web_host, args.web_port),
@@ -3179,7 +3207,11 @@ def run_web_server(args: argparse.Namespace) -> int:
             logger.info("HTTP server начинает принимать запросы.")
             print(
                 f"Веб-чат доступен на http://{args.web_host}:{args.web_port}; "
-                "локальная модель загружается в фоне."
+                + (
+                    "выберите модель в браузере для начала загрузки."
+                    if args.defer_model_load
+                    else "локальная модель загружается в фоне."
+                )
             )
             httpd.serve_forever()
         except KeyboardInterrupt:
@@ -3219,6 +3251,11 @@ def build_parser() -> argparse.ArgumentParser:
             "Путь к GGUF-файлу "
             "(по умолчанию: LOCAL_LLM_MODEL или модель Qwen в models/)."
         ),
+    )
+    parser.add_argument(
+        "--defer-model-load",
+        action="store_true",
+        help="В веб-режиме ждать выбора модели в браузере перед загрузкой.",
     )
     parser.add_argument(
         "--context-size",
