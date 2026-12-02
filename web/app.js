@@ -608,7 +608,7 @@ function updateSparkline(chart, history, value) {
 
 function formatResourceSize(megabytes) {
   if (typeof megabytes !== "number" || !Number.isFinite(megabytes) || megabytes < 0) return "—";
-  return `${(megabytes / 1024).toFixed(1)} ГиБ`;
+  return `${(megabytes / 1024).toFixed(1)} ГБ`;
 }
 
 function formatResourcePercent(value) {

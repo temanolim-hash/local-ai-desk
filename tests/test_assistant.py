@@ -665,7 +665,7 @@ class OfflineAssistantTests(unittest.TestCase):
                     return_value=(["CUDA0: NVIDIA test"], ""),
                 ),
                 patch.object(server, "_gpu_memory_records", return_value=[]),
-                patch.object(server, "_gpu_memory_info", return_value=["test: 2048/4096 MiB"]),
+                patch.object(server, "_gpu_memory_info", return_value=["test: 2048/4096 МБ"]),
                 patch.object(
                     server,
                     "_wait_until_ready",

@@ -5,12 +5,27 @@ from __future__ import annotations
 import logging
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+import time
 
 
 APP_LOGGER_NAME = "local_assistant"
 LOG_FILENAME = "assistant.log"
 MAX_LOG_BYTES = 5 * 1024 * 1024
 LOG_BACKUP_COUNT = 5
+LOG_RETENTION_DAYS = 90
+
+
+def _prune_expired_logs(log_directory: Path, *, now: float | None = None) -> None:
+    cutoff = (time.time() if now is None else now) - LOG_RETENTION_DAYS * 24 * 60 * 60
+    log_path = log_directory / LOG_FILENAME
+    for path in (log_path, *log_directory.glob(f"{LOG_FILENAME}.[0-9]*")):
+        if path == log_path or path.name.removeprefix(f"{LOG_FILENAME}.").isdigit():
+            try:
+                modified_at = path.stat().st_mtime
+            except FileNotFoundError:
+                continue
+            if modified_at < cutoff:
+                path.unlink()
 
 
 def configure_logging(application_root: Path) -> Path:
@@ -26,12 +41,11 @@ def configure_logging(application_root: Path) -> Path:
 
     resolved_path = str(log_path.resolve())
     for handler in root_logger.handlers[:]:
-        if getattr(handler, "_assistant_log_path", None) == resolved_path:
-            return log_path
         if hasattr(handler, "_assistant_log_path"):
             root_logger.removeHandler(handler)
             handler.close()
 
+    _prune_expired_logs(log_directory)
     handler = RotatingFileHandler(
         log_path,
         maxBytes=MAX_LOG_BYTES,

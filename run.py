@@ -555,14 +555,14 @@ def _download_release_asset(asset: dict[str, object], destination: Path) -> None
                         percent = min(100, downloaded * 100 // expected_size)
                         print(
                             f"\rЗагрузка {asset.get('name')}: {percent}% "
-                            f"({downloaded // 1024**2}/{expected_size // 1024**2} MiB)",
+                            f"({downloaded // 1024**2}/{expected_size // 1024**2} МБ)",
                             end="",
                             flush=True,
                         )
                     else:
                         print(
                             f"\rЗагрузка {asset.get('name')}: "
-                            f"{downloaded // 1024**2} MiB",
+                            f"{downloaded // 1024**2} МБ",
                             end="",
                             flush=True,
                         )
@@ -1042,13 +1042,13 @@ def download_model(url: str, destination: Path) -> None:
                             progress = min(100, downloaded * 100 // total_bytes)
                             print(
                                 f"\rЗагрузка модели: {progress}% "
-                                f"({downloaded // 1024**2} / {total_bytes // 1024**2} MiB)",
+                                f"({downloaded // 1024**2} / {total_bytes // 1024**2} МБ)",
                                 end="",
                                 flush=True,
                             )
                         else:
                             print(
-                                f"\rЗагружено: {downloaded // 1024**2} MiB",
+                                f"\rЗагружено: {downloaded // 1024**2} МБ",
                                 end="",
                                 flush=True,
                             )
@@ -1074,7 +1074,7 @@ def download_model(url: str, destination: Path) -> None:
             )
             print(
                 f"\rМодель сохранена: {destination} "
-                f"({downloaded // 1024**2} MiB)",
+                f"({downloaded // 1024**2} МБ)",
                 flush=True,
             )
             return
@@ -1280,7 +1280,7 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"Оборудование: {profile.os_name}/{profile.architecture}, "
             f"CPU-потоков: {profile.cpu_threads}, "
-            f"RAM: {profile.ram_bytes // 1024**3 if profile.ram_bytes else 'не определена'} GiB, "
+            f"RAM: {profile.ram_bytes // 1024**3 if profile.ram_bytes else 'не определена'} ГБ, "
             f"GPU: {', '.join(str(gpu['name']) for gpu in profile.gpus) or 'не обнаружена'}, "
             f"llama.cpp: {'GPU ' + ', '.join(devices) if devices else 'CPU'}",
             flush=True,

@@ -648,7 +648,7 @@ class LocalModelServer:
             records = LocalModelServer._gpu_memory_records()
         return [
             f"{item['name']}: свободно {item['memory_free_mb']}/"
-            f"{item['memory_total_mb']} MiB"
+            f"{item['memory_total_mb']} МБ"
             for item in records
         ]
 
