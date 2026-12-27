@@ -1,5 +1,6 @@
 import logging
 import os
+from contextlib import contextmanager
 from pathlib import Path
 import tempfile
 import time
@@ -20,12 +21,20 @@ def remove_app_logging_handlers():
             handler.close()
 
 
+@contextmanager
+def managed_temporary_directory():
+    with tempfile.TemporaryDirectory() as directory:
+        try:
+            yield directory
+        finally:
+            remove_app_logging_handlers()
+
+
 class AppLoggingTests(unittest.TestCase):
     def test_writes_timestamped_records_to_application_log(self):
-        with tempfile.TemporaryDirectory() as directory:
+        with managed_temporary_directory() as directory:
             root = Path(directory)
             log_path = configure_logging(root)
-            self.addCleanup(remove_app_logging_handlers)
             logger = logging.getLogger("local_assistant.test")
             logger.error("test diagnostic entry")
 
@@ -36,7 +45,7 @@ class AppLoggingTests(unittest.TestCase):
         self.assertIn("| ERROR | local_assistant.test | test diagnostic entry", content)
 
     def test_removes_logs_older_than_retention_period(self):
-        with tempfile.TemporaryDirectory() as directory:
+        with managed_temporary_directory() as directory:
             log_directory = Path(directory) / "logs"
             log_directory.mkdir()
             log_path = log_directory / "assistant.log"
@@ -52,7 +61,6 @@ class AppLoggingTests(unittest.TestCase):
             os.utime(recent_backup, (now, now))
 
             active_log = configure_logging(Path(directory))
-            self.addCleanup(remove_app_logging_handlers)
 
             self.assertEqual(active_log, log_path)
             self.assertNotIn("expired current log", log_path.read_text(encoding="utf-8"))
@@ -60,13 +68,12 @@ class AppLoggingTests(unittest.TestCase):
             self.assertTrue(recent_backup.exists())
 
     def test_size_rotation_keeps_only_configured_number_of_bounded_files(self):
-        with tempfile.TemporaryDirectory() as directory:
+        with managed_temporary_directory() as directory:
             with (
                 patch("app_logging.MAX_LOG_BYTES", 100),
                 patch("app_logging.LOG_BACKUP_COUNT", 2),
             ):
                 log_path = configure_logging(Path(directory))
-            self.addCleanup(remove_app_logging_handlers)
             logger = logging.getLogger("local_assistant.rotation_test")
             for index in range(20):
                 logger.info("record-%s %s", index, "x" * 25)

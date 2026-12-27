@@ -335,6 +335,7 @@ class FakeWebAssistant:
         knowledge_base=None,
         agent_id="consultant",
         attachments=None,
+        use_knowledge=None,
     ):
         self.selected_agent_id = agent_id
         self.attachments = attachments or []
@@ -449,10 +450,10 @@ class FakeWebRuntime:
 
 
 class OfflineAssistantTests(unittest.TestCase):
-    def test_auto_agent_classifies_then_uses_writer_parameters_on_same_model(self):
+    def test_auto_agent_routes_to_writer_without_classifier_pass(self):
         class RecordingModel:
             def __init__(self):
-                self.responses = iter([["writer"], ["Готовая инструкция."]])
+                self.responses = iter([["Готовая инструкция."]])
                 self.calls = []
 
             def stream_chat(
@@ -491,12 +492,11 @@ class OfflineAssistantTests(unittest.TestCase):
         )
 
         self.assertEqual(local_assistant.selected_agent_id, "writer")
-        self.assertEqual(model.calls[0]["max_tokens"], 10)
-        self.assertEqual(model.calls[0]["temperature"], 0.0)
-        self.assertEqual(model.calls[1]["max_tokens"], 2048)
-        self.assertEqual(model.calls[1]["temperature"], 0.3)
-        self.assertEqual(model.calls[1]["repeat_penalty"], 1.18)
-        self.assertIn("документалист", model.calls[1]["messages"][0]["content"])
+        self.assertEqual(len(model.calls), 1)
+        self.assertEqual(model.calls[0]["max_tokens"], 2048)
+        self.assertEqual(model.calls[0]["temperature"], 0.3)
+        self.assertEqual(model.calls[0]["repeat_penalty"], 1.18)
+        self.assertIn("документалист", model.calls[0]["messages"][0]["content"])
 
     def test_web_host_and_port_read_environment_defaults(self):
         with patch.dict(
@@ -645,6 +645,47 @@ class OfflineAssistantTests(unittest.TestCase):
         self.assertEqual(run.call_count, 2)
         self.assertEqual(records[0]["memory_used_mb"], 5120)
         self.assertIsNone(records[0]["utilization_percent"])
+
+    def test_windows_gpu_counter_parser_reports_vram_compute_and_process_memory(self):
+        luid = "luid_0x00000000_0x0000d108_phys_0"
+        prefix = chr(92) * 2 + "desktop" + chr(92)
+        snapshot = {
+            "counters": [
+                {"path": prefix + "gpu adapter memory(" + luid + r")\dedicated usage", "value": 4 * 1024**3},
+                {"path": prefix + "gpu adapter memory(" + luid + r")\shared usage", "value": 512 * 1024**2},
+                {"path": prefix + "gpu engine(pid_42_" + luid + r"_eng_2_engtype_compute 0)\utilization percentage", "value": 72.5},
+                {"path": prefix + "gpu engine(pid_42_" + luid + r"_eng_0_engtype_3d)\utilization percentage", "value": 18.0},
+                {"path": prefix + "gpu process memory(pid_42_" + luid + r")\dedicated usage", "value": 3 * 1024**3},
+                {"path": prefix + "gpu process memory(pid_42_" + luid + r")\shared usage", "value": 128 * 1024**2},
+            ],
+            "temperatures": [{"name": "GPU Core", "value": 61.5}],
+        }
+        records = assistant._parse_windows_gpu_counter_snapshot(snapshot, 42)
+
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["luid"], luid)
+        self.assertEqual(records[0]["memory_used_mb"], 4096)
+        self.assertEqual(records[0]["memory_shared_mb"], 512)
+        self.assertEqual(records[0]["utilization_percent"], 90.5)
+        self.assertEqual(records[0]["process_memory_used_mb"], 3072)
+        self.assertEqual(records[0]["process_memory_shared_mb"], 128)
+        self.assertEqual(records[0]["temperature_c"], 61.5)
+
+    def test_vulkan_device_parser_exposes_adapter_memory_capacity(self):
+        with (
+            patch.object(
+                LocalModelServer,
+                "_probe_gpu_devices",
+                return_value=(["Vulkan0: AMD Radeon RX 7800 XT (16368 MiB, 15404 MiB free)"], ""),
+            ),
+            patch.object(LocalModelServer, "_gpu_memory_records", return_value=[]),
+        ):
+            devices, warning = LocalModelServer.discover_gpu_devices("llama-server")
+
+        self.assertEqual(warning, "")
+        self.assertEqual(devices[0]["name"], "AMD Radeon RX 7800 XT")
+        self.assertEqual(devices[0]["memory_total_mb"], 16368)
+        self.assertEqual(devices[0]["memory_free_mb"], 15404)
 
     def test_auto_gpu_start_retries_on_cpu_when_gpu_initialization_fails(self):
         with tempfile.NamedTemporaryFile(prefix="qwen-model-", suffix=".gguf") as model:
@@ -1075,7 +1116,10 @@ class OfflineAssistantTests(unittest.TestCase):
         )
 
         self.assertEqual(len(model.calls), 1)
-        self.assertIn("guide.md", model.calls[0]["messages"][-1]["content"])
+        all_prompt_content = "\\n".join(
+            message["content"] for message in model.calls[0]["messages"]
+        )
+        self.assertIn("guide.md", all_prompt_content)
         self.assertLessEqual(model.calls[0]["max_tokens"], 1024)
         self.assertNotIn(
             assistant.DEFAULT_SYSTEM_PROMPT,
@@ -1139,6 +1183,29 @@ class OfflineAssistantTests(unittest.TestCase):
             model_messages[-1]["content"],
         )
 
+    def test_explicitly_disabled_rag_skips_all_knowledge_retrieval(self):
+        class ExplodingKnowledge:
+            def retrieve(self, query, limit):
+                raise AssertionError("The knowledge base must not be queried.")
+
+        model = FakeModel()
+        local_assistant = OfflineAssistant(model)
+
+        list(
+            local_assistant.stream_reply(
+                "Составь универсальный офисный чек-лист.",
+                knowledge_base=ExplodingKnowledge(),
+                agent_id="writer",
+                use_knowledge=False,
+            )
+        )
+
+        self.assertEqual(len(model.calls), 1)
+        self.assertNotIn(
+            "<document_context",
+            model.calls[0]["messages"][-1]["content"],
+        )
+
     def test_irrelevant_knowledge_does_not_replace_model_prompt(self):
         with tempfile.TemporaryDirectory() as directory:
             knowledge = LocalKnowledgeBase(Path(directory))
@@ -1195,12 +1262,19 @@ class OfflineAssistantTests(unittest.TestCase):
         self.assertEqual(len(assistant.messages), 1)
 
     def test_cancelled_response_does_not_commit_turn(self):
-        assistant = OfflineAssistant(FakeModel([["Часть ответа", "Остаток"]]))
         cancellation = GenerationCancellation()
-        reply = assistant.stream_reply("Вопрос", cancellation)
 
-        self.assertEqual(next(reply), "Часть ответа")
-        self.assertTrue(cancellation.cancel())
+        class CancellingModel(FakeModel):
+            def stream_chat(self, messages, *, max_tokens, temperature,
+                            repeat_penalty=None, cancellation=None, on_finish_reason=None):
+                self.calls.append({"messages": messages, "max_tokens": max_tokens})
+                yield "Partial answer"
+                cancellation.cancel()
+                yield "continued"
+
+        assistant = OfflineAssistant(CancellingModel())
+        reply = assistant.stream_reply("Hello", cancellation)
+
         self.assertEqual(list(reply), [])
         self.assertEqual(
             [message["role"] for message in assistant.messages],
@@ -1290,7 +1364,7 @@ class OfflineAssistantTests(unittest.TestCase):
             with patch.object(server, "_find_server_executable", return_value=None):
                 with self.assertRaisesRegex(
                     ModelLoadError,
-                    r"scripts/install-llama-server\.(ps1|sh)",
+                    r"scripts[\\/]+install-llama-server\.(ps1|sh)",
                 ):
                     server.__enter__()
 
@@ -1352,6 +1426,7 @@ class OfflineAssistantTests(unittest.TestCase):
                 )
             )
 
+    @unittest.skipIf(os.name == "nt", "Unix-domain socket transport is not used on Windows.")
     def test_local_server_client_streams_over_unix_socket(self):
         class UnixStreamingHandler(BaseHTTPRequestHandler):
             def do_POST(self):
@@ -1475,6 +1550,23 @@ class WebAPITests(unittest.TestCase):
         self.server.server_close()
         self.thread.join()
 
+    def test_frontend_assets_are_served(self):
+        expected_assets = {
+            "/": "text/html; charset=utf-8",
+            "/app.css": "text/css; charset=utf-8",
+            "/app.js": "text/javascript; charset=utf-8",
+            "/regulatory-panel.js": "text/javascript; charset=utf-8",
+            "/regulatory-monitor.js": "text/javascript; charset=utf-8",
+            "/favicon.svg": "image/svg+xml",
+        }
+        for path, content_type in expected_assets.items():
+            with self.subTest(path=path):
+                with urlopen(f"{self.base_url}{path}") as response:
+                    body = response.read()
+                    self.assertEqual(response.status, 200)
+                    self.assertIn(content_type, response.headers.get("Content-Type", ""))
+                    self.assertTrue(body)
+
     def test_api_requires_configured_bearer_token(self):
         token = "t" * 40
         with patch.dict(os.environ, {"ASSISTANT_API_TOKEN": token}):
@@ -1489,6 +1581,159 @@ class WebAPITests(unittest.TestCase):
             )
             with urlopen(request) as response:
                 self.assertEqual(json.load(response)["status"], "ready")
+
+    def test_task_api_lists_tasks_and_reads_a_task_record(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manager = assistant.TaskManager(Path(directory) / "tasks.json")
+            task = manager.create_task(
+                title="API task",
+                objective="Проверить чтение состояния",
+                specialist_id="analyst",
+            )
+            with patch("assistant.TASK_MANAGER", manager):
+                with urlopen(f"{self.base_url}/api/tasks") as response:
+                    payload = json.load(response)
+                self.assertIn(task["task_id"], {item["task_id"] for item in payload["tasks"]})
+
+                with urlopen(f"{self.base_url}/api/tasks/{task['task_id']}") as response:
+                    detail = json.load(response)
+            self.assertEqual(detail["objective"], "Проверить чтение состояния")
+            self.assertEqual(detail["specialist_id"], "analyst")
+
+    def test_task_retry_api_queues_and_returns_the_persisted_request(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = Path(directory) / "tasks.json"
+            manager = assistant.TaskManager(store)
+            request_payload = {
+                "prompt": "Проверь данные ещё раз.",
+                "history": [{"role": "user", "content": "Проверь данные ещё раз."}],
+                "agent_id": "analyst",
+                "use_knowledge": True,
+            }
+            task = manager.create_task(
+                title="Повтор из API",
+                objective=request_payload["prompt"],
+                specialist_id="analyst",
+                resume_payload=request_payload,
+            )
+            manager.update(task["task_id"], status="running")
+            manager = assistant.TaskManager(store)
+
+            body = json.dumps({}).encode()
+            request = Request(
+                f"{self.base_url}/api/tasks/{task['task_id']}/retry",
+                data=body,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with patch("assistant.TASK_MANAGER", manager):
+                with urlopen(request) as response:
+                    payload = json.load(response)
+
+            self.assertEqual(payload["task"]["status"], "interrupted")
+            self.assertEqual(payload["task"]["retry_count"], 0)
+            self.assertEqual(payload["request"], request_payload)
+            self.assertTrue(payload["task"]["retry_available"])
+
+    def test_task_retry_api_rejects_tasks_that_need_manual_attachments(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = Path(directory) / "tasks.json"
+            manager = assistant.TaskManager(store)
+            task = manager.create_task(
+                title="Вложение",
+                objective="Проанализируй файл.",
+                specialist_id="analyst",
+                retry_block_reason="Нужно повторно прикрепить исходный файл.",
+            )
+            manager.update(task["task_id"], status="running")
+            manager = assistant.TaskManager(store)
+
+            request = Request(
+                f"{self.base_url}/api/tasks/{task['task_id']}/retry",
+                data=b"{}",
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with patch("assistant.TASK_MANAGER", manager):
+                with self.assertRaises(HTTPError) as error:
+                    urlopen(request)
+            self.assertEqual(error.exception.code, 409)
+            error.exception.close()
+
+    def test_chat_reuses_the_saved_task_id_for_an_explicit_retry(self):
+        class RetryAssistant(assistant.OfflineAssistant):
+            @property
+            def selected_agent_id(self):
+                return self._selected_agent_id
+
+            @selected_agent_id.setter
+            def selected_agent_id(self, value):
+                self._selected_agent_id = value
+
+            def __init__(self):
+                self._selected_agent_id = "analyst"
+
+            def stream_reply(self, prompt, **kwargs):
+                self.selected_agent_id = kwargs.get("agent_id", "analyst")
+                yield "Повторный "
+                yield "ответ."
+                task_manager = kwargs.get("task_manager")
+                task_id = kwargs.get("task_id")
+                if task_manager is not None and task_id is not None:
+                    task_manager.update(
+                        task_id, status="completed", progress=100,
+                        stage="Задача выполнена", result="Повторный ответ.",
+                    )
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = Path(directory) / "tasks.json"
+            manager = assistant.TaskManager(store)
+            request_payload = {
+                "prompt": "Проверь вывод.",
+                "history": [{"role": "user", "content": "Проверь вывод."}],
+                "agent_id": "analyst",
+                "use_knowledge": False,
+            }
+            task = manager.create_task(
+                title="Повтор чата",
+                objective=request_payload["prompt"],
+                specialist_id="analyst",
+                resume_payload=request_payload,
+            )
+            manager.update(task["task_id"], status="running")
+            manager = assistant.TaskManager(store)
+            manager.prepare_retry(task["task_id"])
+
+            self.runtime.assistant = RetryAssistant()
+            body = {
+                "message": request_payload["prompt"],
+                "history": request_payload["history"],
+                "agent_id": request_payload["agent_id"],
+                "resume_task_id": task["task_id"],
+                "turn_id": "retry-turn-1",
+            }
+            request = Request(
+                f"{self.base_url}/api/chat",
+                data=json.dumps(body).encode(),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with patch("assistant.TASK_MANAGER", manager):
+                with urlopen(request) as response:
+                    events = response.read().decode("utf-8")
+
+            restored = manager.get(task["task_id"])
+            self.assertIn('"type": "token"', events)
+            self.assertIn("Повторный", events)
+            self.assertEqual(restored["status"], "completed")
+            self.assertEqual(restored["attempt_count"], 2)
+            self.assertEqual(len(manager.list_recent()), 1)
+
+    def test_task_api_returns_404_for_unknown_task(self):
+        with self.assertRaises(HTTPError) as error:
+            urlopen(f"{self.base_url}/api/tasks/not-a-real-task")
+        self.assertEqual(error.exception.code, 404)
+        error.exception.close()
 
     def test_chat_endpoint_applies_per_client_rate_limit(self):
         payload = json.dumps({"message": "Привет"}).encode()
@@ -1932,7 +2177,7 @@ class WebAPITests(unittest.TestCase):
         request = Request(
             f"{self.base_url}/api/chat",
             data=json.dumps({
-                "message": "Привет",
+                "message": "Объясни, чем локальная модель отличается от облачной.",
                 "turn_id": "recoverable-turn",
                 "deep_thinking": True,
                 "show_reasoning_summary": True,
@@ -1985,6 +2230,7 @@ class WebAPITests(unittest.TestCase):
                 knowledge_base=None,
                 agent_id="consultant",
                 attachments=None,
+                use_knowledge=None,
             ):
                 self.selected_agent_id = agent_id
                 generation_started.set()
@@ -2124,6 +2370,7 @@ class WebAPITests(unittest.TestCase):
                 knowledge_base=None,
                 agent_id="consultant",
                 attachments=None,
+                use_knowledge=None,
             ):
                 self.selected_agent_id = agent_id
                 raise RuntimeError("model failed")
@@ -2154,6 +2401,7 @@ class WebAPITests(unittest.TestCase):
                 knowledge_base=None,
                 agent_id="consultant",
                 attachments=None,
+                use_knowledge=None,
             ):
                 self.selected_agent_id = agent_id
                 yield "Часть ответа"
@@ -2242,6 +2490,45 @@ class WebAssistantRuntimeTests(unittest.TestCase):
 
             self.assertEqual(runtime.status()["status"], "ready")
             self.assertEqual([server.path for server in servers], [model_path])
+
+    def test_lazy_primary_model_load_starts_only_when_requested(self):
+        runtime = WebAssistantRuntime(
+            Path("candidate.gguf"),
+            context_size=1024,
+            threads=1,
+            gpu_layers=0,
+            max_tokens=192,
+            temperature=0.2,
+            system_prompt="test",
+            defer_model_load=True,
+        )
+        self.addCleanup(runtime.stop)
+
+        with patch.object(runtime, "_ensure_loader_started") as start_loader:
+            self.assertEqual(runtime.status()["status"], "select_model")
+            self.assertFalse(runtime.status()["model_loaded"])
+            self.assertIsNone(runtime.ensure_model_loaded())
+            self.assertEqual(runtime.status()["status"], "loading")
+            start_loader.assert_called_once_with()
+
+    def test_ready_primary_model_is_not_reloaded(self):
+        runtime = WebAssistantRuntime(
+            Path("candidate.gguf"),
+            context_size=1024,
+            threads=1,
+            gpu_layers=0,
+            max_tokens=192,
+            temperature=0.2,
+            system_prompt="test",
+            defer_model_load=True,
+        )
+        self.addCleanup(runtime.stop)
+        runtime._state = "ready"
+        runtime._model = object()
+
+        with patch.object(runtime, "_ensure_loader_started") as start_loader:
+            self.assertIsNone(runtime.ensure_model_loaded())
+            start_loader.assert_not_called()
 
     def test_status_exposes_model_token_limit_and_resource_metrics(self):
         runtime = WebAssistantRuntime(
@@ -2479,7 +2766,7 @@ class WebAssistantRuntimeTests(unittest.TestCase):
             "memory_total_mb": 4096,
             "utilization_percent": 25.0,
         }]
-        with patch("assistant._gpu_memory_records", return_value=gpu_records):
+        with patch.object(monitor, "_gpu_usage", return_value=gpu_records):
             resources = monitor.snapshot()
 
         self.assertGreaterEqual(resources["cpu_percent"], 0)

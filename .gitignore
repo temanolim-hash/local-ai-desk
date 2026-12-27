@@ -21,3 +21,9 @@ models/*.gguf
 data/generated/
 hardware_profile.json
 models/*.gguf.part
+# Persistent local task history can contain user prompts and conversation context.
+data/task_manager.json
+data/task_manager.json.corrupt-*
+
+# Local regulatory document archive and metadata.
+data/regulatory/

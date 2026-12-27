@@ -1,5 +1,6 @@
 const statusPill = document.querySelector("#model-status");
 const statusLabel = document.querySelector("#status-label");
+const primaryModelCaption = document.querySelector("#primary-model-caption");
 const selectModelButton = document.querySelector("#select-model-button");
 const modelPickerDialog = document.querySelector("#model-picker-dialog");
 const modelPickerForm = document.querySelector("#model-picker-form");
@@ -12,6 +13,8 @@ const cpuValue = document.querySelector("#cpu-value");
 const cpuChart = document.querySelector("#cpu-chart");
 const memoryValue = document.querySelector("#memory-value");
 const memoryChart = document.querySelector("#memory-chart");
+const gpuValue = document.querySelector("#gpu-value");
+const gpuChart = document.querySelector("#gpu-chart");
 const messages = document.querySelector("#messages");
 const welcome = document.querySelector("#welcome");
 const form = document.querySelector("#chat-form");
@@ -60,8 +63,10 @@ const themeColor = document.querySelector("#theme-color");
 const errorBanner = document.querySelector("#error-banner");
 const sidebar = document.querySelector("#history-sidebar");
 const conversationList = document.querySelector("#conversation-list");
-const sidebarNewButton = document.querySelector("#sidebar-new-button");
 const sidebarToggle = document.querySelector("#sidebar-toggle");
+const railNewChat=document.querySelector("#rail-new-chat"), railExpand=document.querySelector("#sidebar-expand-button"), railSearch=document.querySelector("#rail-search"), railTheme=document.querySelector("#rail-theme"), railSettings=document.querySelector("#rail-settings"), railKnowledge=document.querySelector("#rail-knowledge"), railRegulatory=document.querySelector("#rail-regulatory"), conversationSearch=document.querySelector("#conversation-search"), activeChatTitle=document.querySelector("#active-chat-title"), activeChatCount=document.querySelector("#active-chat-count");
+let conversationFilter="all";
+const chatHeaderStatus=document.querySelector(".chat-header-status");
 const knowledgeOpenButton = document.querySelector("#knowledge-open");
 const knowledgeDatabaseDialog = document.querySelector("#knowledge-database-dialog");
 const knowledgeDatabaseTitle = document.querySelector("#knowledge-database-title");
@@ -108,8 +113,12 @@ const knowledgeDownloadSelectedButton = document.querySelector("#knowledge-downl
 const knowledgeDeleteDialog = document.querySelector("#knowledge-delete-dialog");
 const knowledgeDeleteName = document.querySelector("#knowledge-delete-name");
 const knowledgeDeleteConfirm = document.querySelector("#knowledge-delete-confirm");
+const conversationDeleteDialog = document.querySelector("#conversation-delete-dialog");
+const conversationDeleteName = document.querySelector("#conversation-delete-name");
+const conversationDeleteConfirm = document.querySelector("#conversation-delete-confirm");
+let pendingConversationDeleteId = null;
 
-let modelReady = false;
+let chatReady = false;
 let serverGenerating = false;
 let isSending = false;
 let isStopping = false;
@@ -144,16 +153,6 @@ let resourceView = "overview";
 const THEME_KEY = "local-assistant-theme-v1";
 const TOKEN_SPEEDS_KEY = "local-assistant-token-speeds-v1";
 const SIDEBAR_COLLAPSED_KEY = "local-assistant-sidebar-collapsed-v1";
-const AGENT_SELECTION_KEY = "local-assistant-agent-selection-v1";
-
-const savedAgentId = localStorage.getItem(AGENT_SELECTION_KEY);
-if (savedAgentId && Array.from(agentSelect.options).some((option) => option.value === savedAgentId)) {
-  agentSelect.value = savedAgentId;
-}
-agentSelect.addEventListener("change", () => {
-  localStorage.setItem(AGENT_SELECTION_KEY, agentSelect.value);
-});
-
 async function apiFetch(url, options = {}) {
   const headers = new Headers(options.headers || {});
   if (apiToken) headers.set("Authorization", `Bearer ${apiToken}`);
@@ -237,6 +236,7 @@ function makeConversationId() {
 }
 
 function conversationTitle(conversation) {
+  if (conversation.manualTitle && conversation.title) return conversation.title;
   const firstUser = conversation.messages.find((message) => message.role === "user");
   if (!firstUser) return conversation.title || "Новый диалог";
   const title = firstUser.content.trim().replace(/\s+/g, " ");
@@ -267,40 +267,26 @@ function activeConversation() {
   return conversations.find((item) => item.id === activeConversationId) || null;
 }
 
-function renderConversationList() {
-  conversationList.replaceChildren();
-  for (const conversation of conversations) {
-    const item = document.createElement("button");
-    item.type = "button";
-    item.className = `conversation-item${conversation.id === activeConversationId ? " active" : ""}`;
-
-    const title = document.createElement("span");
-    title.className = "conversation-title";
-    title.textContent = conversationTitle(conversation);
-
-    const meta = document.createElement("span");
-    meta.className = "conversation-meta";
-    meta.textContent = `${conversation.messages.filter((message) => message.role === "user").length} сообщ.`;
-
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "conversation-delete";
-    remove.title = "Удалить диалог";
-    remove.setAttribute("aria-label", "Удалить диалог");
-    remove.textContent = "×";
-    remove.addEventListener("click", (event) => {
-      event.stopPropagation();
-      deleteConversation(conversation.id);
-    });
-
-    item.append(title, meta, remove);
-    item.addEventListener("click", () => switchConversation(conversation.id));
-    conversationList.append(item);
-  }
+function updateActiveConversationHeader(){const c=activeConversation();if(!c)return;activeChatTitle.textContent=conversationTitle(c);const n=c.messages.length;activeChatCount.textContent=`${n} ${n===1?"сообщение":n>=2&&n<=4?"сообщения":"сообщений"}`;}
+function renderConversationList(){
+ conversationList.replaceChildren();const q=(conversationSearch?.value||"").trim().toLocaleLowerCase("ru");
+ const ordered=[...conversations].sort((a,b)=>Number(Boolean(b.pinned))-Number(Boolean(a.pinned)));
+ for(const c of ordered){if(conversationFilter==="pinned"&&!c.pinned)continue;if(conversationFilter==="recent"&&!c.messages.length)continue;const label=conversationTitle(c);if(q&&!label.toLocaleLowerCase("ru").includes(q)&&!c.messages.some(m=>String(m.content||"").toLocaleLowerCase("ru").includes(q)))continue;
+ const item=document.createElement("div");item.className=`conversation-item${c.id===activeConversationId?" active":""}${c.pinned?" pinned":""}`;
+ const select=document.createElement("button");select.type="button";select.className="conversation-select";select.title=label;const title=document.createElement("span");title.className="conversation-title";title.textContent=label;select.append(title);select.addEventListener("click",()=>switchConversation(c.id));
+ const more=document.createElement("button");more.type="button";more.className="conversation-menu-button";more.textContent="•••";more.title="Действия с диалогом";
+ const menu=document.createElement("div");menu.className="conversation-menu";menu.hidden=true;
+ const add=(name,fn)=>{const b=document.createElement("button");b.type="button";b.textContent=name;b.addEventListener("click",e=>{e.stopPropagation();menu.hidden=true;fn();});menu.append(b);};
+ add(c.pinned?"Открепить":"Закрепить",()=>{c.pinned=!c.pinned;saveConversations();renderConversationList();});
+ add("Переименовать",()=>{const v=prompt("Название диалога:",c.title||label);if(v&&v.trim()){c.title=v.trim().slice(0,100);c.manualTitle=true;saveConversations();renderConversationList();updateActiveConversationHeader();}});
+ add("Удалить",()=>requestDeleteConversation(c.id),"conversation-menu-danger");
+ more.addEventListener("click",e=>{e.stopPropagation();document.querySelectorAll(".conversation-menu").forEach(n=>{if(n!==menu)n.hidden=true;});menu.hidden=!menu.hidden;});item.append(select,more,menu);conversationList.append(item);
+ }updateActiveConversationHeader();
 }
 
 function restoreActiveConversation() {
   const conversation = activeConversation();
+  updateActiveConversationHeader();
   messages.replaceChildren(welcome);
   welcome.hidden = conversation && conversation.messages.length > 0;
   if (conversation) appendHistory(conversation.messages);
@@ -334,6 +320,32 @@ async function createConversation(save = true) {
   input.focus();
 }
 
+function requestDeleteConversation(id) {
+  const conversation = conversations.find((item) => item.id === id);
+  if (!conversation || isSending) return;
+  pendingConversationDeleteId = id;
+  conversationDeleteName.textContent = `«${conversationTitle(conversation)}»`;
+  conversationDeleteDialog.showModal();
+}
+
+conversationDeleteDialog.querySelector("#conversation-delete-cancel").addEventListener("click", () => {
+  pendingConversationDeleteId = null;
+  conversationDeleteDialog.close();
+});
+conversationDeleteConfirm.addEventListener("click", async () => {
+  const id = pendingConversationDeleteId;
+  if (!id) return;
+  pendingConversationDeleteId = null;
+  conversationDeleteConfirm.disabled = true;
+  try {
+    conversationDeleteDialog.close();
+    await deleteConversation(id);
+  } finally {
+    conversationDeleteConfirm.disabled = false;
+  }
+});
+conversationDeleteDialog.addEventListener("close", () => { pendingConversationDeleteId = null; });
+
 async function deleteConversation(id) {
   if (isSending) return;
   conversations = conversations.filter((item) => item.id !== id);
@@ -349,7 +361,7 @@ async function deleteConversation(id) {
 }
 
 async function clearServerHistory() {
-  if (!modelReady) return;
+  if (!chatReady) return;
   try {
     await apiFetch("/api/clear", { method: "POST" });
   } catch {
@@ -463,7 +475,7 @@ function hideError() {
 }
 
 function updateSendButton() {
-  sendButton.disabled = !modelReady || isSending || !input.value.trim();
+  sendButton.disabled = !chatReady || isSending || !input.value.trim();
   sendButton.hidden = isSending;
   attachFileButton.disabled = isSending;
   const generationActive = isSending || serverGenerating;
@@ -634,9 +646,16 @@ function updateResourceMetrics(resources = {}) {
     .filter((value) => typeof value === "number" && Number.isFinite(value));
   if (gpuLoads.length) {
     const averageGpuLoad = gpuLoads.reduce((total, value) => total + value, 0) / gpuLoads.length;
-    updateSparkline(null, gpuHistory, averageGpuLoad);
+    gpuValue.value = String(Math.round(averageGpuLoad)) + "%";
+    gpuValue.title = gpuRecords
+      .map((gpu) => (gpu.name || "GPU") + ": " + formatResourcePercent(gpu.utilization_percent))
+      .join("\\n");
+    updateSparkline(gpuChart, gpuHistory, averageGpuLoad);
+  } else {
+    gpuValue.value = "—";
+    gpuValue.removeAttribute("title");
   }
-  if (resourceDialog.open) renderResourceDialog();
+  if (!resourceDialog.hidden && settingsDialog.open) renderResourceDialog();
 }
 
 function updateSparkline(chart, history, value) {
@@ -721,8 +740,11 @@ function renderResourceStats() {
       ? formatResourcePercent(firstGpu.utilization_percent)
       : "Не обнаружена";
     const gpuDetail = firstGpu
-      ? `${gpuRecords.length} GPU · VRAM ${formatResourceSize(firstGpu.memory_used_mb)} / ${formatResourceSize(firstGpu.memory_total_mb)}`
-      : "Сведения о видеокарте недоступны";
+      ? String(gpuRecords.length) + " GPU · VRAM "
+        + formatResourceSize(firstGpu.memory_used_mb) + " / "
+        + formatResourceSize(firstGpu.memory_total_mb) + " · llama-server "
+        + formatResourceSize(firstGpu.process_memory_used_mb)
+      : "Данные о GPU не получены";
     appendResourceStat("GPU · загрузка", gpuLoad, gpuDetail);
     return;
   }
@@ -755,15 +777,20 @@ function renderResourceStats() {
     return;
   }
   gpuRecords.forEach((gpu, index) => {
-    const name = typeof gpu.name === "string" && gpu.name.trim() ? gpu.name : `GPU ${index + 1}`;
-    appendResourceStat(`${name} · загрузка`, formatResourcePercent(gpu.utilization_percent),
-      "Утилизация графического процессора");
-    appendResourceStat(`${name} · VRAM занято`, formatResourceSize(gpu.memory_used_mb),
-      `из ${formatResourceSize(gpu.memory_total_mb)}`);
-    appendResourceStat(`${name} · VRAM свободно`, formatResourceSize(gpu.memory_free_mb),
-      "Память видеокарты, доступная для новых задач");
-    appendResourceStat(`${name} · VRAM всего`, formatResourceSize(gpu.memory_total_mb),
-      "Общий объём видеопамяти");
+    const name = typeof gpu.name === "string" && gpu.name.trim() ? gpu.name : "GPU " + (index + 1);
+    appendResourceStat(name + " · загрузка", formatResourcePercent(gpu.utilization_percent),
+      "Вычислительные и 3D-движки Windows");
+    appendResourceStat(name + " · VRAM занято", formatResourceSize(gpu.memory_used_mb),
+      "Из выделенной памяти адаптера: " + formatResourceSize(gpu.memory_total_mb));
+    appendResourceStat(name + " · VRAM свободно", formatResourceSize(gpu.memory_free_mb),
+      "Оценка по объёму адаптера за вычетом занятой памяти");
+    appendResourceStat(name + " · llama-server VRAM", formatResourceSize(gpu.process_memory_used_mb),
+      "Выделенная видеопамять процесса локальной модели");
+    appendResourceStat(name + " · общая GPU-память", formatResourceSize(gpu.memory_shared_mb),
+      "Shared GPU memory по Windows");
+    appendResourceStat(name + " · температура", typeof gpu.temperature_c === "number"
+      ? gpu.temperature_c.toFixed(1) + " °C" : "Нет датчика",
+      gpu.temperature_available ? "Показание аппаратного датчика" : "Windows не предоставил датчик температуры GPU");
   });
 }
 
@@ -808,7 +835,8 @@ function renderResourceDialog() {
 
 function openResourceDialog(view = "overview") {
   resourceView = view;
-  if (!resourceDialog.open) resourceDialog.showModal();
+  if (!settingsDialog.open) settingsDialog.showModal();
+  activateSettingsTab("monitoring");
   renderResourceDialog();
 }
 
@@ -817,17 +845,15 @@ resourceChartButton.addEventListener("click", (event) => {
   openResourceDialog(target?.dataset.resourceTarget || "overview");
 });
 resourceDetailsButton.addEventListener("click", () => openResourceDialog());
-resourceDialog.querySelector("#resource-close").addEventListener("click", () => resourceDialog.close());
-resourceDialog.addEventListener("click", (event) => {
-  if (event.target === resourceDialog) resourceDialog.close();
-});
+resourceDialog.querySelector("#resource-close").addEventListener("click", () => activateSettingsTab("general"));
 for (const button of resourceDialog.querySelectorAll("[data-resource-view]")) {
   button.addEventListener("click", () => openResourceDialog(button.dataset.resourceView));
 }
 
-function setStatus(status, error = "", loadingSeconds = 0) {
+function setStatus(status, error = "", loadingSeconds = 0, serverChatReady = false) {
   statusPill.dataset.state = status;
-  modelReady = status === "ready";
+  chatHeaderStatus.dataset.state = status;
+  chatReady = serverChatReady;
   serverGenerating = status === "generating";
   selectModelButton.hidden = status !== "select_model";
   selectModelButton.disabled = status !== "select_model";
@@ -835,7 +861,9 @@ function setStatus(status, error = "", loadingSeconds = 0) {
   if (status === "ready") {
     statusLabel.textContent = "Модель готова";
   } else if (status === "select_model") {
-    selectModelButton.textContent = "Выбрать модель";
+    selectModelButton.textContent = "Основная модель";
+    statusLabel.hidden = false;
+    statusLabel.textContent = "Быстрый режим доступен";
   } else if (status === "generating") {
     statusLabel.textContent = "Готовит ответ";
   } else if (status === "error") {
@@ -859,17 +887,29 @@ async function refreshStatus() {
       : currentMaxTokens;
     renderModelOptions(payload.models || [], payload.model || "");
     updateResourceMetrics(payload.resources);
+    if (primaryModelCaption) {
+      const target = payload.primary_parameter_target || "16-24B";
+      if (payload.primary_model_role === "test_primary") {
+        primaryModelCaption.textContent = "Цель " + target + " · сейчас тестовая Qwen 2.5 7B";
+      } else {
+        primaryModelCaption.textContent = "Основная модель · целевой класс " + target;
+      }
+    }
     setStatus(
       payload.generating ? "generating" : payload.status,
       payload.error,
       payload.loading_seconds,
+      payload.chat_ready !== false,
     );
     if (payload.generating && !isSending) {
       statusLabel.textContent = "Готовит ответ";
     }
-    if (payload.status === "select_model" && !hasShownInitialModelPicker) {
+    if (payload.status === "ready" && payload.model_loaded
+      && payload.primary_model_role === "test_primary") {
+      statusLabel.textContent = "Тестовая 7B загружена";
+    }
+    if (payload.status === "select_model") {
       hasShownInitialModelPicker = true;
-      openModelPicker();
     }
   } catch (error) {
     setStatus("error");
@@ -1149,6 +1189,9 @@ function addMessage(role, text = "", options = {}) {
   welcome.hidden = true;
   const row = document.createElement("article");
   row.className = `message ${role}${options.error ? " error" : ""}`;
+  const active = activeConversation();
+  const messageIndex = Number.isInteger(options.messageIndex) ? options.messageIndex : (active ? active.messages.length : 0);
+  row.dataset.messageIndex = String(messageIndex);
 
   if (role === "assistant") {
     const avatar = document.createElement("span");
@@ -1178,6 +1221,9 @@ function addMessage(role, text = "", options = {}) {
       label.append(timeLabel);
     }
   }
+  const taskStatus = document.createElement("p");
+  taskStatus.className = "message-task-status";
+  taskStatus.hidden = true;
   const body = document.createElement("div");
   body.className = "message-text";
   if (options.typing) {
@@ -1193,7 +1239,12 @@ function addMessage(role, text = "", options = {}) {
       body.textContent = text;
     }
   }
-  content.append(label, body);
+  content.append(label, taskStatus, body);
+  if (role === "assistant" && !options.typing && !options.error) {
+    appendAssistantActions(content, body, messageIndex);
+  } else if (role === "user") {
+    appendUserActions(content, body, messageIndex);
+  }
   if (role === "user" && Array.isArray(options.attachments) && options.attachments.length) {
     const attachmentList = document.createElement("div");
     attachmentList.className = "message-attachment-list";
@@ -1210,7 +1261,170 @@ function addMessage(role, text = "", options = {}) {
   row.append(content);
   messages.append(row);
   scrollToLatest();
-  return { row, body, content };
+  return { row, body, content, taskStatus };
+}
+
+function appendUserActions(container, body, messageIndex) {
+  const actions = document.createElement("div");
+  actions.className = "message-actions message-actions-user";
+  const edit = document.createElement("button");
+  edit.type = "button"; edit.className = "message-action"; edit.textContent = "\u0418\u0437\u043c\u0435\u043d\u0438\u0442\u044c";
+  edit.addEventListener("click", () => {
+    const conversation = activeConversation();
+    const message = conversation?.messages[messageIndex];
+    if (!conversation || isSending || !message || message.role !== "user") return;
+    const editor = document.createElement("textarea");
+    editor.className = "message-inline-editor"; editor.value = message.content;
+    editor.rows = Math.min(8, Math.max(2, editor.value.split("\n").length));
+    const controls = document.createElement("div"); controls.className = "message-edit-controls";
+    const save = document.createElement("button"); save.type = "button"; save.className = "message-edit-save"; save.textContent = "\u0421\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c \u0438 \u043e\u0442\u043f\u0440\u0430\u0432\u0438\u0442\u044c";
+    const cancel = document.createElement("button"); cancel.type = "button"; cancel.className = "message-edit-cancel"; cancel.textContent = "\u041e\u0442\u043c\u0435\u043d\u0430";
+    cancel.addEventListener("click", () => { editor.replaceWith(body); controls.remove(); });
+    save.addEventListener("click", async () => {
+      const nextText = editor.value.trim(); if (!nextText || isSending) return;
+      conversation.messages = conversation.messages.slice(0, messageIndex);
+      saveConversations(); restoreActiveConversation(); renderConversationList();
+      await sendMessage(nextText);
+    });
+    controls.append(save, cancel); body.replaceWith(editor); editor.after(controls); editor.focus();
+  });
+  actions.append(edit); appendTruncateAction(actions, messageIndex, "\u0423\u0434\u0430\u043b\u0438\u0442\u044c \u0438 \u043f\u043e\u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0438\u0435");
+  container.append(actions);
+}
+
+function appendTruncateAction(container, messageIndex, label = "\u041f\u0440\u043e\u0434\u043e\u043b\u0436\u0438\u0442\u044c \u043e\u0442\u0441\u044e\u0434\u0430") {
+  const button = document.createElement("button"); button.type = "button";
+  button.className = "message-action"; button.textContent = label;
+  button.addEventListener("click", () => {
+    const conversation = activeConversation();
+    if (!conversation || isSending || !Number.isInteger(messageIndex) || messageIndex < 0 || messageIndex >= conversation.messages.length) return;
+    conversation.messages = conversation.messages.slice(0, messageIndex);
+    saveConversations(); restoreActiveConversation(); renderConversationList(); input.focus();
+  });
+  container.append(button);
+}
+
+function appendAssistantActions(container, body, messageIndexOverride) {
+  const actions = document.createElement("div");
+  actions.className = "message-actions";
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.className = "message-action";
+  copy.textContent = "Копировать";
+  copy.setAttribute("aria-label", "Копировать ответ");
+  copy.addEventListener("click", async () => {
+    const text = body.innerText || body.textContent || "";
+    try {
+      await navigator.clipboard.writeText(text);
+      copy.textContent = "Скопировано";
+      window.setTimeout(() => { copy.textContent = "Копировать"; }, 1400);
+    } catch {
+      copy.textContent = "Не удалось скопировать";
+      window.setTimeout(() => { copy.textContent = "Копировать"; }, 1800);
+    }
+  });
+  actions.append(copy);
+
+  const regenerate = document.createElement("button");
+  regenerate.type = "button";
+  regenerate.className = "message-action";
+  regenerate.textContent = "Повторить";
+  regenerate.setAttribute("aria-label", "Сгенерировать ответ ещё раз");
+  regenerate.addEventListener("click", async () => {
+    const conversation = activeConversation();
+    const row = container.closest(".message");
+    if (!conversation || isSending || !row || row !== messages.lastElementChild) return;
+    const last = conversation.messages[conversation.messages.length - 1];
+    const previous = conversation.messages[conversation.messages.length - 2];
+    if (!last || last.role !== "assistant" || !previous || previous.role !== "user") return;
+    const prompt = previous.content;
+    conversation.messages.pop();
+    saveConversations();
+    row.remove();
+    await sendMessage(prompt, { regenerate: true });
+  });
+  actions.append(regenerate);
+  const row = container.closest(".message");
+  const messageIndex = Number.isInteger(messageIndexOverride) ? messageIndexOverride : Number(row?.dataset.messageIndex);
+  if (Number.isInteger(messageIndex)) appendTruncateAction(actions, messageIndex);
+  container.append(actions);
+}
+
+function appendTaskRetryButton(container, task) {
+  if (!task || !task.retry_available || !task.task_id) return;
+  if (container.querySelector('[data-retry-task-id="' + task.task_id + '"]')) return;
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "task-retry-button";
+  button.dataset.retryTaskId = task.task_id;
+  const remaining = Number(task.retries_remaining);
+  button.textContent = Number.isFinite(remaining) && remaining > 0
+    ? "Повторить · осталось " + remaining
+    : "Повторить";
+  button.addEventListener("click", async () => {
+    if (isSending || !chatReady) return;
+    button.disabled = true;
+    button.textContent = "Подготовка повтора…";
+    try {
+      const response = await apiFetch("/api/tasks/" + encodeURIComponent(task.task_id) + "/retry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Не удалось подготовить повтор.");
+      await sendMessage(payload.request.prompt, {
+        retryTaskId: task.task_id,
+        retryRequest: payload.request,
+      });
+      const taskResponse = await apiFetch(
+        "/api/tasks/" + encodeURIComponent(task.task_id),
+        { cache: "no-store" },
+      );
+      const latestTask = await taskResponse.json();
+      if (!taskResponse.ok) throw new Error(latestTask.error || "Не удалось проверить повторную попытку.");
+      if (latestTask.retry_available) {
+        button.disabled = false;
+        const retries = Number(latestTask.retries_remaining);
+        button.textContent = Number.isFinite(retries) && retries > 0
+          ? "Повторить · осталось " + retries
+          : "Повторить";
+      } else {
+        button.disabled = true;
+        button.textContent = latestTask.status === "completed" ? "Повтор выполнен" : "Повтор недоступен";
+      }
+    } catch (error) {
+      button.disabled = false;
+      button.textContent = "Повторить";
+      showError(error.message);
+    }
+  });
+  container.append(button);
+}
+
+async function loadInterruptedTasks() {
+  try {
+    const response = await apiFetch("/api/tasks", { cache: "no-store" });
+    const payload = await response.json();
+    if (!response.ok) return;
+    const records = (Array.isArray(payload.tasks) ? payload.tasks : [])
+      .filter((task) => !task.parent_id && ["interrupted", "failed"].includes(task.status))
+      .slice(0, 5);
+    for (const task of records) {
+      if (messages.querySelector('[data-retry-task-id="' + task.task_id + '"]')) continue;
+      const note = task.retry_available
+        ? "Предыдущая задача «" + task.title + "» была прервана или завершилась с ошибкой. Сохранённый запрос можно запустить повторно."
+        : "Предыдущая задача «" + task.title + "» была прервана. " + (task.retry_block_reason || "Автоматический повтор недоступен; проверьте исходные материалы.");
+      const message = addMessage("assistant", note);
+      message.row.dataset.taskId = task.task_id;
+      message.taskStatus.hidden = false;
+      message.taskStatus.textContent = "Состояние восстановлено из локального хранилища";
+      appendTaskRetryButton(message.content, task);
+    }
+  } catch {
+    // Recovery notifications are optional; the chat remains usable without the task API.
+  }
 }
 
 function appendResponseDuration(content, startedAt) {
@@ -1230,6 +1444,9 @@ function completeAssistantResponse(
 ) {
   if (!finalText.trim()) throw new Error("Модель завершила ответ без текста.");
   renderAssistantMarkdown(answer.body, finalText);
+  if (!answer.content.querySelector(".message-actions")) {
+    appendAssistantActions(answer.content, answer.body);
+  }
   if (artifact) appendGeneratedFileButton(answer.content, artifact);
   saveObservedTokenSpeed(estimate, finalText, performance.now());
   appendResponseDuration(answer.content, estimate.startedAt);
@@ -1271,9 +1488,10 @@ async function recoverCompletedTurn(turnId, signal) {
 function appendHistory(items) {
   if (!Array.isArray(items) || items.length === 0) return;
   welcome.hidden = true;
-  for (const message of items) {
+  for (const [messageIndex, message] of items.entries()) {
     if (!message || !["user", "assistant"].includes(message.role)) continue;
     addMessage(message.role, String(message.content || ""), {
+      messageIndex,
       timestamp: message.timestamp,
       artifact: message.artifact,
       attachments: message.attachments,
@@ -1354,25 +1572,30 @@ async function prepareChatAttachments() {
   return attachments;
 }
 
-async function sendMessage(message) {
-  if (!modelReady || isSending) return;
+async function sendMessage(message, retryOptions = {}) {
+  if (!chatReady || isSending) return;
   hideError();
   isSending = true;
   updateSendButton();
   const sentAt = new Date().toISOString();
-  const sentAttachments = [...selectedChatFiles];
+  const retryTaskId = retryOptions.retryTaskId || null;
+  const retryRequest = retryOptions.retryRequest || null;
+  const isRegeneration = retryOptions.regenerate === true;
+  const sentAttachments = retryTaskId || isRegeneration ? [] : [...selectedChatFiles];
   const attachmentNames = sentAttachments.map((item) => item.file.name);
-  addMessage("user", message, { timestamp: sentAt, attachments: attachmentNames });
   const conversation = activeConversation();
-  if (conversation) {
-    conversation.messages.push({
-      role: "user",
-      content: message,
-      timestamp: sentAt,
-      ...(attachmentNames.length ? { attachments: attachmentNames } : {}),
-    });
-    saveConversations();
-    renderConversationList();
+  if (!isRegeneration) {
+    addMessage("user", message, { timestamp: sentAt, attachments: attachmentNames });
+    if (conversation) {
+      conversation.messages.push({
+        role: "user",
+        content: message,
+        timestamp: sentAt,
+        ...(attachmentNames.length ? { attachments: attachmentNames } : {}),
+      });
+      saveConversations();
+      renderConversationList();
+    }
   }
   const answer = addMessage("assistant", "", { typing: true });
   const controller = new AbortController();
@@ -1390,7 +1613,12 @@ async function sendMessage(message) {
   }, 1000);
 
   try {
-    const attachments = await prepareChatAttachments();
+    const attachments = retryTaskId ? [] : await prepareChatAttachments();
+    const requestHistory = retryRequest
+      ? retryRequest.history
+      : conversation
+        ? conversation.messages.map(({ role, content }) => ({ role, content }))
+        : [];
     const response = await apiFetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1398,12 +1626,11 @@ async function sendMessage(message) {
         message,
         attachments,
         turn_id: turnId,
-        history: conversation
-          ? conversation.messages.map(({ role, content }) => ({ role, content }))
-          : [],
-        agent_id: agentSelect.value,
-        deep_thinking: deepThinkingToggle.checked,
-        show_reasoning_summary: deepThinkingToggle.checked && reasoningSummaryToggle.checked,
+        history: requestHistory,
+        agent_id: retryRequest?.agent_id || "auto",
+        ...(retryTaskId ? { resume_task_id: retryTaskId } : {}),
+        deep_thinking: false,
+        show_reasoning_summary: false,
       }),
       signal: controller.signal,
     });
@@ -1463,6 +1690,25 @@ async function sendMessage(message) {
           }
           finished = true;
           break;
+        } else if (event.type === "task") {
+          const specialistNames = {
+            consultant: "консультант",
+            writer: "документалист",
+            analyst: "аналитик",
+          };
+          const specialistName = specialistNames[event.specialist_id] || "помощник";
+          const prefix = event.parent_id
+            ? "Подзадача · " + specialistName + ": "
+            : specialistName + ": ";
+          const progress = Number.isFinite(Number(event.progress))
+            ? " · " + event.progress + "%"
+            : "";
+          answer.taskStatus.hidden = false;
+          answer.taskStatus.textContent = prefix + (event.stage || "Выполняется") + progress;
+          if (event.retry_available) appendTaskRetryButton(answer.content, event);
+          else if (event.retry_block_reason && ["failed", "interrupted"].includes(event.status)) {
+            answer.taskStatus.textContent += " · " + event.retry_block_reason;
+          }
         } else if (event.type === "file") {
           generatedArtifact = {
             filename: event.filename,
@@ -1600,7 +1846,7 @@ form.addEventListener("submit", (event) => {
     if (selectedChatFiles.length) showError("Добавьте вопрос к прикреплённым файлам.");
     return;
   }
-  if (!modelReady || isSending) return;
+  if (!chatReady || isSending) return;
   input.value = "";
   input.style.height = "auto";
   updateSendButton();
@@ -1619,6 +1865,58 @@ function updateTemperatureLabel() {
 function updateGpuControls() {
   settingsGpuField.hidden = settingsDeviceMode.value !== "gpu";
 }
+
+async function activateSettingsTab(tab = "general") {
+  const valid = ["general", "model", "generation", "interface", "tools", "monitoring", "about"];
+  if (!valid.includes(tab)) tab = "general";
+  for (const button of settingsDialog.querySelectorAll("[data-settings-tab]")) {
+    button.classList.toggle("active", button.dataset.settingsTab === tab);
+    button.setAttribute("aria-current", button.dataset.settingsTab === tab ? "page" : "false");
+  }
+  for (const panel of settingsDialog.querySelectorAll("[data-settings-panel]")) {
+    panel.hidden = panel.dataset.settingsPanel !== tab;
+  }
+  const monitoring = tab === "monitoring";
+  settingsForm.hidden = monitoring;
+  resourceDialog.hidden = !monitoring;
+  const titles = {general:"Общие",model:"Модель",generation:"Генерация",interface:"Интерфейс",tools:"Инструменты",monitoring:"Мониторинг",about:"О приложении"};
+  const eyebrow = settingsDialog.querySelector(".settings-heading .knowledge-dialog-eyebrow");
+  if (eyebrow) eyebrow.textContent = "НАСТРОЙКИ · " + titles[tab].toLocaleUpperCase("ru");
+  if (monitoring) renderResourceDialog();
+}
+
+function initializeSettingsTabs() {
+  const heading = settingsForm.querySelector(".settings-heading");
+  const closeButton = settingsForm.querySelector("#settings-close");
+  if (closeButton) settingsDialog.querySelector(".settings-main").prepend(closeButton);
+  const panel = (name) => {
+    const node = document.createElement("section");
+    node.className = "settings-tab-panel";
+    node.dataset.settingsPanel = name;
+    settingsForm.insertBefore(node, heading.nextSibling);
+    return node;
+  };
+  const general = panel("general");
+  const model = panel("model");
+  const generation = panel("generation");
+  const interfacePanel = panel("interface");
+  const tools = panel("tools");
+  const about = panel("about");
+  const intro = document.createElement("p"); intro.className = "settings-tab-description"; intro.textContent = "Управляйте локальной моделью, внешним видом и инструментами LocalAIDesk в одном месте."; general.append(intro);
+  const theme = document.createElement("button"); theme.type = "button"; theme.className = "knowledge-toggle settings-theme-action"; theme.textContent = "Переключить светлую / тёмную тему"; theme.addEventListener("click", () => railTheme.click()); interfacePanel.append(theme);
+  const toolText = document.createElement("p"); toolText.className = "settings-tab-description"; toolText.textContent = "Управление локальными источниками и документами."; tools.append(toolText);
+  const knowledgeAction = document.createElement("button"); knowledgeAction.type = "button"; knowledgeAction.className = "knowledge-toggle settings-tool-action"; knowledgeAction.textContent = "Открыть базу знаний"; knowledgeAction.addEventListener("click", () => { settingsDialog.close(); knowledgeDatabaseDialog.showModal(); }); tools.append(knowledgeAction);
+  const regulatoryAction = document.createElement("button"); regulatoryAction.type = "button"; regulatoryAction.className = "knowledge-toggle settings-tool-action"; regulatoryAction.textContent = "Открыть нормативную базу"; regulatoryAction.addEventListener("click", () => { settingsDialog.close(); document.querySelector("#regulatory-open").click(); }); tools.append(regulatoryAction);
+  const aboutText = document.createElement("p"); aboutText.className = "settings-tab-description"; aboutText.textContent = "LocalAIDesk — локальный ИИ-помощник. Модель и документы обрабатываются на вашем компьютере."; about.append(aboutText);
+  const move = (selector, target) => { const node = settingsForm.querySelector(selector); if (node) target.append(node); };
+  move('label[for="settings-model"]', model); move("#settings-model", model); move("#prompt-edit-button", model); move("#settings-prompt-field", model);
+  move('label[for="settings-temperature"]', generation); move("#settings-temperature", generation); move(".settings-number-grid", generation);
+  move(".settings-section-label", generation); move('label[for="settings-device-mode"]', generation); move("#settings-device-mode", generation); move("#settings-gpu-field", generation);
+  for (const button of settingsDialog.querySelectorAll("[data-settings-tab]")) button.addEventListener("click", () => activateSettingsTab(button.dataset.settingsTab));
+  activateSettingsTab("general");
+}
+
+initializeSettingsTabs();
 
 async function openSettings() {
   setSettingsError("");
@@ -1804,7 +2102,7 @@ document.querySelectorAll("[data-prompt]").forEach((button) => {
   button.addEventListener("click", () => {
     input.value = button.dataset.prompt || "";
     input.dispatchEvent(new Event("input"));
-    if (modelReady) form.requestSubmit();
+    if (chatReady) form.requestSubmit();
   });
 });
 
@@ -2036,381 +2334,4 @@ async function loadKnowledge() {
     const totalBytes = Number.isFinite(payload.total_bytes)
       ? payload.total_bytes
       : knowledgeDocuments.reduce((total, documentInfo) => total + documentInfo.bytes, 0);
-    knowledgeTotalCount.textContent = formatKnowledgeCount(totalFiles);
-    knowledgeTotalSize.textContent = formatKnowledgeSize(totalBytes);
-    knowledgeDatabaseCount.textContent = formatKnowledgeCount(totalFiles);
-    knowledgeDatabaseSize.value = formatKnowledgeSize(totalBytes);
-    setKnowledgeDatabaseError("");
-    renderKnowledgeTypeFilter();
-    renderKnowledgeList();
-    return true;
-  } catch (error) {
-    setKnowledgeDatabaseError(error.message);
-    return false;
-  }
-}
-
-function showKnowledgeDocumentList() {
-  knowledgeDatabaseDialog.classList.remove("previewing");
-  knowledgeDatabaseTitle.textContent = "База данных";
-  knowledgeDatabaseToolbar.hidden = false;
-  knowledgeDatabaseContent.hidden = false;
-  knowledgePreviewView.hidden = true;
-  knowledgeDatabaseFooter.hidden = false;
-}
-
-async function openKnowledgePreview(sourceName, sheetNumber = null) {
-  showKnowledgeDocumentList();
-  setKnowledgeDatabaseError("");
-  if (!knowledgeDatabaseDialog.open) knowledgeDatabaseDialog.showModal();
-  if (!(await loadKnowledge())) return;
-
-  const documentInfo = knowledgeDocuments.find((item) => (
-    item.display_name === sourceName || item.name === sourceName
-  ));
-  if (!documentInfo) {
-    setKnowledgeDatabaseError(`Документ «${sourceName}» отсутствует в базе данных.`);
-    return;
-  }
-
-  try {
-    const response = await apiFetch("/api/knowledge/read", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: documentInfo.name }),
-    });
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error || "Не удалось открыть документ.");
-
-    knowledgeDatabaseTitle.textContent = "Предпросмотр документа";
-    knowledgePreviewTitle.textContent = documentInfo.display_name || documentInfo.name;
-    knowledgePreviewMeta.textContent = [
-      documentInfo.type,
-      formatKnowledgeSize(documentInfo.bytes),
-      sheetNumber ? `Ссылка на лист ${sheetNumber}` : null,
-    ].filter(Boolean).join(" · ");
-    knowledgePreviewText.textContent = payload.content;
-    knowledgeDatabaseToolbar.hidden = true;
-    knowledgeDatabaseContent.hidden = true;
-    knowledgePreviewView.hidden = false;
-    knowledgeDatabaseFooter.hidden = true;
-    knowledgeDatabaseDialog.classList.add("previewing");
-    knowledgePreviewBackButton.focus();
-  } catch (error) {
-    setKnowledgeDatabaseError(error.message);
-  }
-}
-
-knowledgeOpenButton.addEventListener("click", async () => {
-  showKnowledgeDocumentList();
-  setKnowledgeDatabaseError("");
-  knowledgeDatabaseDialog.showModal();
-  await loadKnowledge();
-});
-knowledgePreviewBackButton.addEventListener("click", () => {
-  showKnowledgeDocumentList();
-  setKnowledgeDatabaseError("");
-});
-knowledgeDatabaseDialog.querySelector("#knowledge-database-close").addEventListener(
-  "click",
-  () => knowledgeDatabaseDialog.close(),
-);
-knowledgeSearch.addEventListener("input", renderKnowledgeList);
-knowledgeTypeFilter.addEventListener("change", renderKnowledgeList);
-knowledgeSort.addEventListener("change", renderKnowledgeList);
-knowledgeSelectAll.addEventListener("change", () => {
-  for (const documentInfo of visibleKnowledgeDocuments()) {
-    if (knowledgeSelectAll.checked) selectedKnowledgeNames.add(documentInfo.name);
-    else selectedKnowledgeNames.delete(documentInfo.name);
-  }
-  renderKnowledgeList();
-});
-knowledgeAddButton.addEventListener("click", () => openKnowledgeEditor());
-knowledgeContent.addEventListener("input", updateKnowledgeStats);
-knowledgeUpload.addEventListener("change", () => {
-  const file = knowledgeUpload.files?.[0];
-  selectedKnowledgeFile = null;
-  knowledgeName.readOnly = false;
-  knowledgeSubmitButton.textContent = "Сохранить";
-  updateKnowledgeUploadProgress("", 0);
-  if (!file) return;
-  if (file.size > 50 * 1024 * 1024) {
-    knowledgeFormError.textContent = "Размер файла не должен превышать 50 МБ.";
-    knowledgeFormError.hidden = false;
-    knowledgeUpload.value = "";
-    return;
-  }
-
-  selectedKnowledgeFile = file;
-  knowledgeName.value = file.name;
-  knowledgeName.readOnly = true;
-  knowledgeContent.value = "";
-  updateKnowledgeStats();
-  knowledgeFormError.textContent = "";
-  knowledgeFormError.hidden = true;
-  knowledgeSubmitButton.textContent = "Загрузить файл";
-  updateKnowledgeUploadProgress("Файл выбран. Нажмите «Загрузить файл», чтобы продолжить.", 0);
-});
-knowledgeCloseButton.addEventListener("click", () => knowledgeDialog.close());
-knowledgeCancelButton.addEventListener("click", () => knowledgeDialog.close());
-knowledgeDialog.addEventListener("cancel", (event) => {
-  if (isKnowledgeUploadPending) event.preventDefault();
-});
-knowledgeDialog.addEventListener("close", () => {
-  selectedKnowledgeFile = null;
-  knowledgeUpload.value = "";
-  knowledgeName.readOnly = false;
-  knowledgeSubmitButton.textContent = "Сохранить";
-  updateKnowledgeUploadProgress("", 0);
-  knowledgeAddButton.setAttribute("aria-expanded", "false");
-});
-
-knowledgeForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (selectedKnowledgeFile) {
-    if (isKnowledgeUploadPending) return;
-    const file = selectedKnowledgeFile;
-    isKnowledgeUploadPending = true;
-    knowledgeSubmitButton.disabled = true;
-    knowledgeCloseButton.disabled = true;
-    knowledgeCancelButton.disabled = true;
-    updateKnowledgeUploadProgress("Подготовка файла к отправке…");
-    try {
-      const base64 = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.addEventListener("progress", (progressEvent) => {
-          if (!progressEvent.lengthComputable) return;
-          const progress = progressEvent.loaded / progressEvent.total;
-          updateKnowledgeUploadProgress(
-            `Подготовка файла: ${Math.round(progress * 100)}%`,
-            progress,
-          );
-        });
-        reader.addEventListener("load", () => {
-          const dataUrl = String(reader.result || "");
-          const separator = dataUrl.indexOf(",");
-          if (separator < 0) {
-            reject(new Error("Не удалось подготовить файл к отправке."));
-            return;
-          }
-          resolve(dataUrl.slice(separator + 1));
-        });
-        reader.addEventListener("error", () => {
-          reject(reader.error || new Error("Не удалось прочитать файл."));
-        });
-        reader.addEventListener("abort", () => {
-          reject(new Error("Чтение файла было прервано."));
-        });
-        reader.readAsDataURL(file);
-      });
-
-      updateKnowledgeUploadProgress("Подготовка запроса к отправке…");
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      const requestBody = JSON.stringify({ name: file.name, content: base64 });
-      updateKnowledgeUploadProgress("Отправка файла на сервер: 0%", 0);
-      const response = await apiUploadWithProgress(
-        "/api/knowledge/upload",
-        requestBody,
-        (progress) => {
-          if (progress === null) {
-            updateKnowledgeUploadProgress("Отправка файла на сервер…");
-          } else if (progress >= 1) {
-            updateKnowledgeUploadProgress(
-              "Файл передан. Сервер извлекает данные и сохраняет их…",
-              1,
-            );
-          } else {
-            updateKnowledgeUploadProgress(
-              `Отправка файла на сервер: ${Math.round(progress * 100)}%`,
-              progress,
-            );
-          }
-        },
-      );
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || "Не удалось загрузить файл.");
-      updateKnowledgeUploadProgress("Файл успешно добавлен в базу.", 1);
-      await loadKnowledge();
-      await new Promise((resolve) => setTimeout(resolve, 600));
-      knowledgeDialog.close();
-    } catch (error) {
-      knowledgeFormError.textContent = error.message;
-      knowledgeFormError.hidden = false;
-      updateKnowledgeUploadProgress("Загрузка не завершена. Исправьте ошибку и повторите.", null);
-    } finally {
-      isKnowledgeUploadPending = false;
-      knowledgeSubmitButton.disabled = false;
-      knowledgeCloseButton.disabled = false;
-      knowledgeCancelButton.disabled = false;
-    }
-    return;
-  }
-
-  const name = knowledgeName.value.trim();
-  const content = knowledgeContent.value;
-  if (!name || !content.trim()) {
-    knowledgeFormError.textContent = "Укажите название базы и добавьте данные.";
-    knowledgeFormError.hidden = false;
-    return;
-  }
-  if (new TextEncoder().encode(content).length > 2_000_000) {
-    knowledgeFormError.textContent = "Размер базы не должен превышать 2 МБ.";
-    knowledgeFormError.hidden = false;
-    return;
-  }
-  const body = { name, content };
-  if (editingKnowledgeName) body.previous_name = editingKnowledgeName;
-  try {
-    const response = await apiFetch("/api/knowledge", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error || "Не удалось сохранить базу.");
-    knowledgeDialog.close();
-    await loadKnowledge();
-  } catch (error) {
-    knowledgeFormError.textContent = error.message;
-    knowledgeFormError.hidden = false;
-  }
-});
-
-document.querySelector("#knowledge-delete-cancel").addEventListener("click", () => knowledgeDeleteDialog.close());
-knowledgeDeleteDialog.addEventListener("close", () => {
-  pendingKnowledgeDeleteName = null;
-});
-knowledgeDeleteConfirm.addEventListener("click", async () => {
-  if (!pendingKnowledgeDeleteName) return;
-  try {
-    const response = await apiFetch("/api/knowledge/delete", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: pendingKnowledgeDeleteName }),
-    });
-    const payload = await response.json();
-    if (!response.ok || !payload.deleted) throw new Error(payload.error || "Не удалось удалить базу.");
-    knowledgeDeleteDialog.close();
-    pendingKnowledgeDeleteName = null;
-    await loadKnowledge();
-  } catch (error) {
-    setKnowledgeDatabaseError(error.message);
-  }
-});
-
-function downloadFilename(response, fallbackName) {
-  const disposition = response.headers.get("Content-Disposition") || "";
-  const encodedName = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
-  if (encodedName) {
-    try {
-      return decodeURIComponent(encodedName);
-    } catch {
-      return fallbackName;
-    }
-  }
-  return disposition.match(/filename="([^"]+)"/i)?.[1] || fallbackName;
-}
-
-async function downloadFromApi(url, options, fallbackName) {
-  const response = await apiFetch(url, options);
-  if (!response.ok) {
-    let payload = {};
-    try {
-      payload = await response.json();
-    } catch {
-      // Use the status-based message for non-JSON failures.
-    }
-    throw new Error(payload.error || `Не удалось скачать файл (${response.status}).`);
-  }
-  const blob = await response.blob();
-  const objectUrl = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = objectUrl;
-  link.download = downloadFilename(response, fallbackName);
-  document.body.append(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
-}
-
-knowledgeBackupButton.addEventListener("click", async () => {
-  knowledgeBackupButton.disabled = true;
-  try {
-    await downloadFromApi("/api/knowledge/backup", { cache: "no-store" }, "knowledge-backup.zip");
-  } catch (error) {
-    setKnowledgeDatabaseError(error.message);
-  } finally {
-    knowledgeBackupButton.disabled = false;
-  }
-});
-knowledgeDownloadSelectedButton.addEventListener("click", async () => {
-  const names = [...selectedKnowledgeNames];
-  if (!names.length) return;
-  knowledgeDownloadSelectedButton.disabled = true;
-  try {
-    await downloadFromApi(
-      "/api/knowledge/download",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ names }),
-      },
-      names.length === 1 ? "document.txt" : "selected-files.zip",
-    );
-  } catch (error) {
-    setKnowledgeDatabaseError(error.message);
-  } finally {
-    renderKnowledgeSelection();
-  }
-});
-
-sidebarNewButton.addEventListener("click", () => createConversation(true));
-function isMobileSidebar() {
-  return window.innerWidth <= 650;
-}
-
-function updateSidebarToggle() {
-  const expanded = isMobileSidebar()
-    ? sidebar.classList.contains("open")
-    : !appShell.classList.contains("sidebar-collapsed");
-  sidebarToggle.setAttribute("aria-expanded", String(expanded));
-  sidebarToggle.setAttribute(
-    "aria-label",
-    expanded ? "Свернуть историю общений" : "Показать историю общений",
-  );
-  sidebarToggle.title = expanded ? "Свернуть историю" : "Показать историю";
-}
-
-if (localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true") {
-  appShell.classList.add("sidebar-collapsed");
-}
-sidebarToggle.addEventListener("click", () => {
-  if (isMobileSidebar()) {
-    sidebar.classList.toggle("open");
-  } else {
-    appShell.classList.toggle("sidebar-collapsed");
-    localStorage.setItem(
-      SIDEBAR_COLLAPSED_KEY,
-      String(appShell.classList.contains("sidebar-collapsed")),
-    );
-  }
-  updateSidebarToggle();
-});
-window.addEventListener("resize", () => {
-  if (!isMobileSidebar()) sidebar.classList.remove("open");
-  updateSidebarToggle();
-});
-document.addEventListener("click", (event) => {
-  if (window.innerWidth <= 650 && sidebar.classList.contains("open") && !sidebar.contains(event.target) && !sidebarToggle.contains(event.target)) {
-    sidebar.classList.remove("open");
-    updateSidebarToggle();
-  }
-});
-
-loadConversations();
-renderConversationList();
-restoreActiveConversation();
-updateSidebarToggle();
-loadKnowledge();
-Promise.all([refreshStatus()]);
-window.setInterval(refreshStatus, 2500);
+    knowledgeTotalCount.textContent = formatKnowledgeCount(totalFile

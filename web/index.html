@@ -9,8 +9,53 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/app.css">
     <script src="/app.js" defer></script>
+    <script src="/regulatory-panel.js" defer></script>
+    <script src="/regulatory-monitor.js" defer></script>
   </head>
   <body>
+      <dialog class="regulatory-dialog" id="regulatory-dialog" aria-labelledby="regulatory-title">
+        <section class="regulatory-window">
+          <header class="regulatory-header">
+            <div><p class="knowledge-dialog-eyebrow">ОТДЕЛЬНОЕ ХРАНИЛИЩЕ · SQLITE</p><h2 id="regulatory-title">Нормативная база</h2><p class="regulatory-subtitle">Новые материалы сохраняются как ожидающие проверки.</p></div>
+            <button class="knowledge-close" id="regulatory-close" type="button" aria-label="Закрыть">×</button>
+          </header>
+          <div class="regulatory-tabs" role="tablist" aria-label="Разделы нормативной базы">
+            <button class="regulatory-tab active" id="regulatory-tab-documents" type="button" role="tab" aria-selected="true">Документы</button>
+            <button class="regulatory-tab" id="regulatory-tab-sources" type="button" role="tab" aria-selected="false">Источники</button>
+          </div>
+          <div class="regulatory-toolbar" id="regulatory-collect-panel">
+            <label>Источник<select id="regulatory-source-select"></select></label>
+            <label class="regulatory-url-field">URL документа<input id="regulatory-url" type="url" placeholder="https://официальный-сайт/документ" autocomplete="url"></label>
+            <button class="knowledge-add-button" id="regulatory-collect" type="button">Собрать</button>
+            <button class="knowledge-add-button" id="regulatory-discover" type="button">Найти публикации</button>
+          </div>
+          <section class="regulatory-monitor-settings"><label class="regulatory-url-field">RSS/Atom или sitemap<input id="regulatory-feed-url" type="url" placeholder="https://домен/sitemap.xml"></label><label>Интервал<select id="regulatory-monitor-interval"><option value="900">15 минут</option><option value="3600">1 час</option><option value="21600" selected>6 часов</option><option value="43200">12 часов</option><option value="86400">1 день</option><option value="604800">1 неделя</option></select></label><button class="knowledge-add-button" id="regulatory-monitor-save" type="button">Включить мониторинг</button><button class="knowledge-add-button" id="regulatory-monitor-run" type="button">Проверить сейчас</button></section>
+          <section class="regulatory-monitor-events"><h3>События мониторинга</h3><div id="regulatory-monitor-event-list"></div></section>
+          <p class="regulatory-message" id="regulatory-message" role="status" aria-live="polite"></p>
+          <div class="regulatory-discovery-results" id="regulatory-discovery-results" hidden></div>
+          <div class="regulatory-table-wrap" id="regulatory-documents-panel">
+            <table class="regulatory-table"><thead><tr><th>Документ</th><th>Источник</th><th>Статус</th><th>Обновлён</th><th></th></tr></thead><tbody id="regulatory-document-list"></tbody></table>
+            <p class="regulatory-empty" id="regulatory-documents-empty" hidden>Документов пока нет. Выберите источник и добавьте URL официальной публикации.</p>
+          </div>
+          <div class="regulatory-source-list" id="regulatory-sources-panel" hidden></div>
+          <section class="regulatory-review" id="regulatory-review" hidden>
+            <button class="knowledge-preview-back" id="regulatory-back" type="button">← К списку документов</button>
+            <div class="regulatory-review-heading"><div><h3 id="regulatory-review-title"></h3><p id="regulatory-review-meta"></p></div><span class="regulatory-status" id="regulatory-review-status"></span></div>
+            <section class="regulatory-version-history" id="regulatory-version-history" hidden>
+            <h4>История редакций и отличия</h4>
+            <div id="regulatory-version-diff-list"></div>
+          </section>
+          <div class="regulatory-review-text" id="regulatory-review-text"></div>
+            <div class="regulatory-review-form">
+              <label>Решение оператора<select id="regulatory-review-decision"><option value="pending_review">Оставить на проверке</option><option value="verified">Проверено</option><option value="in_force">Действует</option><option value="repealed">Утратил силу</option><option value="attention_required">Требует внимания</option></select></label>
+              <label>Проверяющий<input id="regulatory-reviewer" maxlength="200" placeholder="ФИО или идентификатор оператора" value=""></label>
+              <label class="regulatory-note-field">Комментарий<textarea id="regulatory-review-note" rows="2" maxlength="4000" placeholder="Основание проверки, реквизиты, срок действия…"></textarea></label>
+              <button class="knowledge-save" id="regulatory-review-save" type="button">Сохранить решение</button>
+            </div>
+          </section>
+        </section>
+      </dialog>
+
     <main class="app-shell">
       <header class="topbar">
         <div class="topbar-brand">
@@ -19,10 +64,7 @@
           </button>
           <a class="brand" href="/" aria-label="Локальный ассистент — главная">
             <span class="brand-mark" aria-hidden="true">q</span>
-            <span class="brand-copy">
-              <strong>Локальный ассистент</strong>
-              <span>Qwen2.5 · работает на этом устройстве</span>
-            </span>
+            <span class="brand-copy"><span id="primary-model-caption">Цель 16–24B · сейчас тестовая 7B</span></span>
           </a>
         </div>
         <button class="topbar-load" id="resource-chart-button" type="button" aria-label="Подробная информация о производительности">
@@ -41,6 +83,16 @@
             <svg class="resource-chart" viewBox="0 0 120 46" role="img" aria-label="График использования памяти за последнюю минуту">
               <path class="resource-chart-grid" d="M0 2H120 M0 16H120 M0 30H120 M0 2V30 M30 2V30 M60 2V30 M90 2V30 M120 2V30"></path>
               <polyline id="memory-chart" points=""></polyline>
+              <text class="resource-chart-time" x="0" y="43" text-anchor="start">−60с</text>
+              <text class="resource-chart-time" x="60" y="43" text-anchor="middle">−30с</text>
+              <text class="resource-chart-time" x="120" y="43" text-anchor="end">сейчас</text>
+            </svg>
+          </span>
+          <span class="topbar-resource" data-resource-target="gpu">
+            <span class="topbar-resource-label"><span>GPU</span><output id="gpu-value">—</output></span>
+            <svg class="resource-chart" viewBox="0 0 120 46" role="img" aria-label="График загрузки GPU за последнюю минуту">
+              <path class="resource-chart-grid" d="M0 2H120 M0 16H120 M0 30H120 M0 2V30 M30 2V30 M60 2V30 M90 2V30 M120 2V30"></path>
+              <polyline id="gpu-chart" points=""></polyline>
               <text class="resource-chart-time" x="0" y="43" text-anchor="start">−60с</text>
               <text class="resource-chart-time" x="60" y="43" text-anchor="middle">−30с</text>
               <text class="resource-chart-time" x="120" y="43" text-anchor="end">сейчас</text>
@@ -85,11 +137,11 @@
         </form>
       </dialog>
 
-      <aside class="history-sidebar" id="history-sidebar" aria-label="История общений">
-        <div class="sidebar-heading">
-          <span>Общие темы</span>
-          <button class="sidebar-new-button" id="sidebar-new-button" type="button" title="Новый диалог" aria-label="Новый диалог">+</button>
-        </div>
+      <aside class="history-sidebar" id="history-sidebar" aria-label="Навигация и история">
+        <nav class="app-rail" aria-label="Основная навигация"><button class="rail-button rail-new" id="rail-new-chat" type="button" title="Новый чат" aria-label="Новый чат"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button class="rail-button" id="sidebar-expand-button" type="button" title="Показать историю" aria-label="Показать историю"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9 4.5v15M13 9h4M13 12h4M13 15h3"/></svg></button><button class="rail-button" id="rail-search" type="button" title="Поиск"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></button><button class="rail-button" id="rail-pinned" data-conversation-filter="pinned" type="button" title="Закреплённые" aria-label="Закреплённые"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 4 8 0 1 5 3 3v2H4v-2l3-3 1-5Z"/><path d="M12 14v7"/></svg></button><button class="rail-button" id="rail-recent" data-conversation-filter="recent" type="button" title="Недавние"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button><button class="rail-button" id="rail-knowledge" type="button" title="База знаний" aria-label="База знаний"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5 12 3l8 3.5-8 3.5-8-3.5Z"/><path d="m4 12 8 3.5 8-3.5M4 17.5 12 21l8-3.5"/></svg></button><button class="rail-button" id="rail-regulatory" type="button" title="Нормативная база" aria-label="Нормативная база"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4 4v13H7a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z"/><path d="M14 3.5v4h4M8.5 12h7M8.5 15.5h7"/></svg></button><span class="rail-spacer"></span><button class="rail-button" id="rail-theme" type="button" title="Сменить тему"><svg viewBox="0 0 24 24"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"/></svg></button><button class="rail-button" id="rail-settings" type="button" title="Настройки"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 13.5a1.7 1.7 0 0 0 .4 1.9l.1.1-1.6 2.8-.2-.1a1.7 1.7 0 0 0-1.8.2l-.2.1h-3.2l-.1-.2a1.7 1.7 0 0 0-1.6-1l-.2.1-2.8-1.6.1-.2a1.7 1.7 0 0 0-.2-1.8l-.1-.2v-3.2l.2-.1a1.7 1.7 0 0 0 1-1.6l-.1-.2 1.6-2.8.2.1a1.7 1.7 0 0 0 1.8-.2l.2-.1h3.2l.1.2a1.7 1.7 0 0 0 1.6 1l.2-.1 2.8 1.6-.1.2a1.7 1.7 0 0 0 .2 1.8l.1.2v3.2z"/></svg></button></nav><div class="sidebar-content">
+        <div class="sidebar-heading"><span>Диалоги</span></div>
+        <label class="conversation-search-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.4"/><path d="m15.5 15.5 4.2 4.2"/></svg><input id="conversation-search" type="search" placeholder="Поиск в чатах…" autocomplete="off"></label>
+        <div class="conversation-groups"><button type="button" class="conversation-group active" data-conversation-filter="all">Все диалоги</button><button type="button" class="conversation-group" data-conversation-filter="pinned">Закреплённые</button><button type="button" class="conversation-group" data-conversation-filter="recent">Недавние</button></div>
         <nav class="conversation-list" id="conversation-list" aria-label="Список разговоров"></nav>
         <section class="knowledge-section" aria-label="База данных">
           <div class="knowledge-heading">
@@ -101,13 +153,30 @@
           </div>
           <button class="knowledge-toggle" id="knowledge-open" type="button" aria-haspopup="dialog">Открыть БД</button>
         </section>
+        <section class="knowledge-section regulatory-sidebar" aria-label="Нормативная база">
+          <div class="knowledge-heading"><span>Нормативная база</span><span class="regulatory-count" id="regulatory-pending-count">0</span></div>
+          <p class="regulatory-sidebar-hint">Официальные источники и редакции документов</p>
+          <button class="knowledge-toggle" id="regulatory-open" type="button" aria-haspopup="dialog">Открыть реестр</button>
+        </section>
+              </div>
       </aside>
 
       <dialog class="settings-dialog" id="settings-dialog" aria-labelledby="settings-title">
+        <div class="settings-shell">
+          <nav class="settings-sidebar" aria-label="Разделы настроек">
+            <button type="button" class="settings-tab active" data-settings-tab="general">Общие</button>
+            <button type="button" class="settings-tab" data-settings-tab="model">Модель</button>
+            <button type="button" class="settings-tab" data-settings-tab="generation">Генерация</button>
+            <button type="button" class="settings-tab" data-settings-tab="interface">Интерфейс</button>
+            <button type="button" class="settings-tab" data-settings-tab="tools">Инструменты</button>
+            <button type="button" class="settings-tab" data-settings-tab="monitoring">Мониторинг</button>
+            <button type="button" class="settings-tab" data-settings-tab="about">О приложении</button>
+          </nav>
+          <div class="settings-main">
         <form class="settings-form" id="settings-form">
           <div class="settings-heading">
             <div>
-              <p class="knowledge-dialog-eyebrow">ПАРАМЕТРЫ МОДЕЛИ</p>
+              <p class="knowledge-dialog-eyebrow">ЦЕНТР УПРАВЛЕНИЯ</p>
               <h2 id="settings-title">Настройки</h2>
             </div>
             <button class="knowledge-close" id="settings-close" type="button" aria-label="Закрыть">×</button>
@@ -130,7 +199,7 @@
             <span class="settings-tooltip" id="temperature-tooltip" role="tooltip" popover="manual">Управляет случайностью генерации: низкое значение делает ответы более предсказуемыми, высокое — более разнообразными. Высокая температура не гарантирует точность.</span>
           </label>
           <input id="settings-temperature" type="range" min="0" max="2" step="0.05" value="0.15">
-          <label for="settings-device-mode">Устройство генерации</label>
+          <p class="settings-section-label">Производительность</p><label for="settings-device-mode">Устройство генерации</label>
           <select id="settings-device-mode">
             <option value="auto">AUTO — сначала GPU, затем CPU</option>
             <option value="cpu">CPU — процессор</option>
@@ -174,9 +243,7 @@
             <button class="knowledge-save" id="settings-save" type="submit">Сохранить</button>
           </div>
         </form>
-      </dialog>
-
-      <dialog class="resource-dialog" id="resource-dialog" aria-labelledby="resource-dialog-title">
+        <section class="resource-dialog" id="resource-dialog" aria-labelledby="resource-dialog-title" hidden>
         <div class="resource-window">
           <header class="resource-window-header">
             <div>
@@ -235,6 +302,9 @@
               <p class="resource-data-note" id="resource-data-note"></p>
             </section>
           </div>
+        </div>
+        </section>
+        </div>
         </div>
       </dialog>
 
@@ -359,13 +429,26 @@
         </div>
       </dialog>
 
-      <section class="chat-layout" aria-label="Чат с ассистентом">
+      <dialog class="knowledge-dialog knowledge-confirm-dialog chat-delete-dialog" id="conversation-delete-dialog" aria-labelledby="conversation-delete-title">
+        <div class="knowledge-confirm-content">
+          <p class="knowledge-dialog-eyebrow">ПОДТВЕРЖДЕНИЕ ДЕЙСТВИЯ</p>
+          <h2 id="conversation-delete-title">Удалить диалог?</h2>
+          <p id="conversation-delete-name"></p>
+          <p class="chat-delete-warning">История этого диалога будет удалена без возможности восстановления.</p>
+          <div class="knowledge-dialog-actions">
+            <button class="knowledge-cancel" id="conversation-delete-cancel" type="button">Оставить</button>
+            <button class="knowledge-remove-confirm" id="conversation-delete-confirm" type="button">Удалить диалог</button>
+          </div>
+        </div>
+      </dialog>
+
+      <section class="chat-layout" aria-label="Чат с ассистентом"><header class="chat-header"><div class="chat-header-title"><span class="chat-header-icon">✳</span><div><h1 id="active-chat-title">Новый диалог</h1><p id="active-chat-count">0 сообщений</p></div></div><div class="chat-header-status"><span class="status-dot"></span><span>AI</span></div></header>
         <div class="messages" id="messages" role="log" aria-live="polite" aria-relevant="additions text">
           <section class="welcome" id="welcome">
             <div class="welcome-icon" aria-hidden="true">
               <svg viewBox="0 0 48 48"><path d="M11 13.5A5.5 5.5 0 0 1 16.5 8h15a5.5 5.5 0 0 1 5.5 5.5v15a5.5 5.5 0 0 1-5.5 5.5H22l-9 6v-7.2a5.5 5.5 0 0 1-2-4.3z"></path><path d="M18 20h.01M24 20h.01M30 20h.01"></path></svg>
             </div>
-            <p class="eyebrow">ВАШ ЛОКАЛЬНЫЙ ПОМОЩНИК</p>
+
             <h1>С чего начнём?</h1>
             <p class="welcome-copy">Задайте вопрос или опишите задачу. Диалог остаётся на время работы приложения.</p>
             <div class="suggestions" aria-label="Примеры запросов">
@@ -393,47 +476,24 @@
         <form class="composer" id="chat-form">
           <div class="chat-attachments" id="chat-attachments" aria-live="polite" hidden></div>
           <input class="visually-hidden" id="chat-file-input" type="file" accept=".txt,.docx,.xlsx" multiple>
-          <label class="visually-hidden" for="message-input">Ваше сообщение</label>
-          <textarea id="message-input" name="message" rows="1" maxlength="20000" placeholder="Напишите сообщение…" autocomplete="off"></textarea>
-          <div class="composer-bottom">
-            <div class="composer-info">
-              <p><span class="privacy-lock" aria-hidden="true">⌑</span> Запросы обрабатываются локально</p>
-              <div class="reasoning-options">
-                <label class="reasoning-toggle" for="deep-thinking-toggle">
-                  <input id="deep-thinking-toggle" type="checkbox">
-                  <span>Глубокое мышление</span>
-                </label>
-                <label class="reasoning-toggle reasoning-summary-toggle" id="reasoning-summary-control" for="reasoning-summary-toggle" hidden>
-                  <input id="reasoning-summary-toggle" type="checkbox">
-                  <span>Краткое обоснование</span>
-                </label>
-              </div>
-              <label class="agent-select-label" for="agent-select">
-                <span>Режим</span>
-                <select id="agent-select" aria-label="Режим работы AI-агента">
-                  <option value="auto">Авто</option>
-                  <option value="consultant">Консультант</option>
-                  <option value="writer">Инструкция (DOCX)</option>
-                  <option value="analyst">Глубокий анализ</option>
-                </select>
-              </label>
+          <div class="composer-main">
+            <button class="attach-file-button" id="attach-file-button" type="button" aria-label="Добавить вложение" title="Прикрепить файл или вставить из буфера обмена"><span aria-hidden="true">+</span></button>
+            <label class="visually-hidden" for="message-input">Ваше сообщение</label>
+            <textarea id="message-input" name="message" rows="1" maxlength="20000" placeholder="Напишите сообщение…" autocomplete="off"></textarea>
+            <span class="composer-enter-hint" aria-hidden="true">Enter</span>
+            <button class="stop-button" id="stop-button" type="button" aria-label="Остановить ответ" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="1"></rect></svg><span>Стоп</span>
+            </button>
+            <button class="send-button" id="send-button" type="submit" aria-label="Отправить сообщение" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7"></path></svg></button>
+          </div>
+          <div class="composer-advanced">
+            <div class="reasoning-options" hidden>
+              <label class="reasoning-toggle" for="deep-thinking-toggle"><input id="deep-thinking-toggle" type="checkbox"><span>Глубокое мышление</span></label>
+              <label class="reasoning-toggle reasoning-summary-toggle" id="reasoning-summary-control" for="reasoning-summary-toggle" hidden><input id="reasoning-summary-toggle" type="checkbox"><span>Краткое обоснование</span></label>
             </div>
-            <div class="composer-controls">
-              <button class="attach-file-button" id="attach-file-button" type="button" aria-label="Прикрепить файл" title="Прикрепить файл (или вставьте из буфера обмена)">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m20.2 11.3-8.7 8.7a5.2 5.2 0 0 1-7.4-7.4l9.1-9.1a3.5 3.5 0 0 1 4.9 4.9l-9.1 9.1a1.8 1.8 0 0 1-2.5-2.5l8.4-8.4"></path></svg>
-              </button>
-              <span class="key-hint">Enter — отправить</span>
-              <button class="stop-button" id="stop-button" type="button" aria-label="Остановить ответ" hidden>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="1"></rect></svg>
-                <span>Остановить</span>
-              </button>
-              <button class="send-button" id="send-button" type="submit" aria-label="Отправить сообщение" disabled>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7"></path></svg>
-              </button>
-            </div>
+            <label class="agent-select-label" for="agent-select" hidden><span>Режим</span><select id="agent-select" aria-label="Режим работы AI-агента"><option value="auto">Авто</option><option value="consultant">Консультант</option><option value="writer">Инструкция (DOCX)</option><option value="analyst">Глубокий анализ</option></select></label>
           </div>
         </form>
-        <p class="footer-note">Локальный режим · История очистится после перезапуска</p>
       </section>
     </main>
   </body>
